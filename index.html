@@ -461,7 +461,7 @@
       <div class="side-meta" id="sideMeta">
         <div>접속자: <strong id="onlineUsersTxt">-</strong></div>
         <div style="margin-top:4px;">최근 업데이트:<br><strong id="lastUpdatedTxt">-</strong></div>
-        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v2.6</div>
+        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v2.7</div>
       </div>
     </aside>
 
@@ -628,9 +628,13 @@
                   <button type="button" class="dow-btn" data-d="6" onclick="this.classList.toggle('on')">토</button>
                 </div>
               </div>
+              <div class="field form-col-2" id="gHabitsWrap">
+                <label>🔁 매일 체크할 습관 (선택 · 한 줄에 하나씩)</label>
+                <textarea id="gHabits" rows="3" placeholder="예:&#10;물 1L 마시기&#10;스트레칭 10분&#10;(등록 시 매일 반복 하위 할 일로 자동 생성돼요)"></textarea>
+              </div>
               <div class="field form-col-2">
-                <label>메모</label>
-                <input id="gNote" type="text" placeholder="목표 달성 기준이나 메모 (선택)" />
+                <label>📝 메모 (까먹지 않게 기록해 둘 내용)</label>
+                <textarea id="gNote" rows="3" placeholder="달성 기준, 기억해 둘 사항, 참고 메모 등을 자유롭게 적어두세요"></textarea>
               </div>
             </div>
             <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:10px;">
@@ -1945,7 +1949,7 @@
                 : `<span class="badge gray" title="상대방 항목은 읽기 전용이에요">🔒 ${allowEdit ? '삭제 잠금' : '읽기 전용'}</span>`}
             </div>
           </div>
-          ${g.note ? `<div style="font-size:12px; color:var(--muted);">${esc(g.note)}</div>` : ''}
+          ${g.note ? `<div style="font-size:12px; color:var(--ink); background:#FAFAFC; border:1px solid var(--border); border-radius:7px; padding:7px 10px; white-space:pre-wrap; line-height:1.5;">📝 ${esc(g.note)}</div>` : ''}
           <div class="goal-prog-row">
             <input type="range" min="0" max="100" step="5" value="${g.progress}" ${allowEdit ? '' : 'disabled'}
               oninput="document.getElementById('pct_${g.id}').textContent=this.value+'%'"
@@ -2006,6 +2010,8 @@
     document.getElementById('gRepeat').value = 'none';
     setDowSelection('gDowRow', []);
     toggleDowPicker('gDowRow', 'none');
+    document.getElementById('gHabitsWrap').style.display = 'block';
+    document.getElementById('gHabits').value = '';
     document.getElementById('gNote').value = '';
     document.getElementById('goalFormCard').style.display = 'block';
     document.getElementById('gTitle').focus();
@@ -2033,6 +2039,8 @@
     document.getElementById('gRepeat').value = g.repeat || 'none';
     setDowSelection('gDowRow', g.repeatDays || []);
     toggleDowPicker('gDowRow', g.repeat || 'none');
+    document.getElementById('gHabitsWrap').style.display = 'none';
+    document.getElementById('gHabits').value = '';
     document.getElementById('gNote').value = g.note || '';
     document.getElementById('goalFormCard').style.display = 'block';
     document.getElementById('goalFormCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -2083,13 +2091,30 @@
         closeGoalForm();
       }
     } else {
-      const newGoal = { id: uid('g'), ...payload, createdBy: cfg.activeUser, subtasks: [], history: [] };
-      pushGoalHistory(newGoal, '생성', [`담당: ${ownerName(payload.owner)}`, `마감일: ${payload.due || '없음'}`]);
+      const habitLines = (document.getElementById('gHabits')?.value || '')
+        .split('\n')
+        .map(s => s.trim())
+        .filter(Boolean);
+      const initialSubtasks = habitLines.map(h => ({
+        id: uid('st'),
+        title: h,
+        due: '',
+        repeat: 'daily',
+        repeatDays: [],
+        done: false,
+        completedDates: [],
+        comments: [],
+        createdBy: cfg.activeUser
+      }));
+      const newGoal = { id: uid('g'), ...payload, createdBy: cfg.activeUser, subtasks: initialSubtasks, comments: [], history: [] };
+      const initHist = [`담당: ${ownerName(payload.owner)}`, `마감일: ${payload.due || '없음'}`];
+      if (initialSubtasks.length) initHist.push(`매일 습관 ${initialSubtasks.length}개 자동 등록`);
+      pushGoalHistory(newGoal, '생성', initHist);
       state.goals.unshift(newGoal);
       closeGoalForm();
       ui.goalStatus = payload.status;
       await commit('목표 추가', title);
-      toast('새 목표가 캘린더에 자동 반영되었어요!');
+      toast(initialSubtasks.length ? `새 목표와 매일 습관 ${initialSubtasks.length}개가 등록되었어요!` : '새 목표가 캘린더에 자동 반영되었어요!');
     }
   };
 
