@@ -267,6 +267,18 @@
     .hist-ts { font-size: 10.5px; color: var(--muted); white-space: nowrap; flex-shrink: 0; }
     .btn.xs.hist-active { background: var(--primary-soft); border-color: #C7D2FE; color: var(--primary); }
 
+    /* Repeat Weekday Pills */
+    .dow-row { display: none; gap: 4px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
+    .dow-row.open { display: flex; }
+    .dow-btn {
+      width: 28px; height: 26px; padding: 0; border-radius: 6px;
+      border: 1px solid var(--border-strong); background: #fff;
+      font-size: 11px; font-weight: 700; color: var(--muted);
+    }
+    .dow-btn.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .dow-btn.sm { width: 24px; height: 22px; font-size: 10px; }
+    .st-add select { padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; font-size: 11.5px; background: #fff; }
+
     /* Calendar Grid (inspired by ai-agnet) */
     .cal-layout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(260px, 0.9fr); gap: 12px; align-items: start; }
     .cal-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
@@ -540,7 +552,26 @@
                   <option value="done">완료</option>
                 </select>
               </div>
-              <div class="field form-col-4">
+              <div class="field form-col-2">
+                <label>반복 설정 (캘린더 자동 반복)</label>
+                <select id="gRepeat" onchange="toggleDowPicker('gDowRow', this.value)">
+                  <option value="none">반복 안함</option>
+                  <option value="daily">매일</option>
+                  <option value="weekdays">주중 (월~금)</option>
+                  <option value="weekends">주말 (토·일)</option>
+                  <option value="custom">특정 요일 선택</option>
+                </select>
+                <div class="dow-row" id="gDowRow">
+                  <button type="button" class="dow-btn" data-d="0" onclick="this.classList.toggle('on')">일</button>
+                  <button type="button" class="dow-btn" data-d="1" onclick="this.classList.toggle('on')">월</button>
+                  <button type="button" class="dow-btn" data-d="2" onclick="this.classList.toggle('on')">화</button>
+                  <button type="button" class="dow-btn" data-d="3" onclick="this.classList.toggle('on')">수</button>
+                  <button type="button" class="dow-btn" data-d="4" onclick="this.classList.toggle('on')">목</button>
+                  <button type="button" class="dow-btn" data-d="5" onclick="this.classList.toggle('on')">금</button>
+                  <button type="button" class="dow-btn" data-d="6" onclick="this.classList.toggle('on')">토</button>
+                </div>
+              </div>
+              <div class="field form-col-2">
                 <label>메모</label>
                 <input id="gNote" type="text" placeholder="목표 달성 기준이나 메모 (선택)" />
               </div>
@@ -615,6 +646,24 @@
                   </div>
                   <div class="field">
                     <input id="evTime" type="time" />
+                  </div>
+                </div>
+                <div class="field">
+                  <select id="evRepeat" onchange="toggleDowPicker('evDowRow', this.value)">
+                    <option value="none">반복 안함</option>
+                    <option value="daily">🔁 매일</option>
+                    <option value="weekdays">🔁 주중 (월~금)</option>
+                    <option value="weekends">🔁 주말 (토·일)</option>
+                    <option value="custom">🔁 특정 요일 선택</option>
+                  </select>
+                  <div class="dow-row" id="evDowRow">
+                    <button type="button" class="dow-btn sm" data-d="0" onclick="this.classList.toggle('on')">일</button>
+                    <button type="button" class="dow-btn sm" data-d="1" onclick="this.classList.toggle('on')">월</button>
+                    <button type="button" class="dow-btn sm" data-d="2" onclick="this.classList.toggle('on')">화</button>
+                    <button type="button" class="dow-btn sm" data-d="3" onclick="this.classList.toggle('on')">수</button>
+                    <button type="button" class="dow-btn sm" data-d="4" onclick="this.classList.toggle('on')">목</button>
+                    <button type="button" class="dow-btn sm" data-d="5" onclick="this.classList.toggle('on')">금</button>
+                    <button type="button" class="dow-btn sm" data-d="6" onclick="this.classList.toggle('on')">토</button>
                   </div>
                 </div>
                 <div style="display:flex; gap:6px;">
@@ -1075,26 +1124,104 @@
     await pullCloud(false);
   };
 
-  // ===== Calendar Data Collector (목표 ↔ 캘린더 자동 연동 핵심!) =====
-  function getCalendarItems() {
+  // ===== Repeat Helpers (매일 / 주중 / 주말 / 특정 요일) =====
+  const DOW_KO = ['일', '월', '화', '수', '목', '금', '토'];
+  function repeatLabel(rep, days) {
+    if (!rep || rep === 'none') return '';
+    if (rep === 'daily') return '매일';
+    if (rep === 'weekdays') return '주중(월~금)';
+    if (rep === 'weekends') return '주말(토·일)';
+    if (rep === 'custom') {
+      const ds = Array.isArray(days) ? days.map(Number).filter(n => n >= 0 && n <= 6).sort((a, b) => a - b) : [];
+      return ds.length ? ds.map(d => DOW_KO[d]).join('·') : '';
+    }
+    return '';
+  }
+  function isRepeatMatch(dateStr, rep, days) {
+    if (!rep || rep === 'none') return false;
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const dow = new Date(y, m - 1, d).getDay();
+    if (rep === 'daily') return true;
+    if (rep === 'weekdays') return dow >= 1 && dow <= 5;
+    if (rep === 'weekends') return dow === 0 || dow === 6;
+    if (rep === 'custom') return Array.isArray(days) && days.map(Number).includes(dow);
+    return false;
+  }
+  function getDowSelection(rowId) {
+    const row = document.getElementById(rowId);
+    if (!row) return [];
+    return Array.from(row.querySelectorAll('.dow-btn.on')).map(b => Number(b.dataset.d));
+  }
+  function setDowSelection(rowId, days) {
+    const row = document.getElementById(rowId);
+    if (!row) return;
+    const set = new Set(Array.isArray(days) ? days.map(Number) : []);
+    row.querySelectorAll('.dow-btn').forEach(b => b.classList.toggle('on', set.has(Number(b.dataset.d))));
+  }
+  window.toggleDowPicker = (rowId, val) => {
+    const row = document.getElementById(rowId);
+    if (row) row.classList.toggle('open', val === 'custom');
+  };
+
+  // ===== Calendar Data Collector (목표 ↔ 캘린더 자동 연동 & 반복 자동 전개) =====
+  function getCalendarItems(rangeStart, rangeEnd) {
+    const t = todayStr();
+    const rStart = rangeStart || addDays(t, -7);
+    const rEnd = rangeEnd || addDays(t, 35);
     const items = [];
-    for (const g of state.goals) {
-      if (g.start && g.start !== g.due) {
-        items.push({
-          date: g.start, kind: 'start', owner: g.owner, done: g.status === 'done',
-          label: `🚩 ${g.title}`, sub: `${ownerName(g.owner)} · 목표 시작`,
-          goalId: g.id, createdBy: g.createdBy || ''
-        });
+
+    const expandDates = (startBound, endBound, rep, days) => {
+      const out = [];
+      const from = startBound && startBound > rStart ? startBound : rStart;
+      const to = endBound && endBound < rEnd ? endBound : rEnd;
+      if (from > to) return out;
+      let cur = from;
+      for (let i = 0; i < 65 && cur <= to; i++) {
+        if (isRepeatMatch(cur, rep, days)) out.push(cur);
+        cur = addDays(cur, 1);
       }
-      if (g.due) {
-        items.push({
-          date: g.due, kind: 'due', owner: g.owner, done: g.status === 'done',
-          label: `🎯 ${g.title}`, sub: `${ownerName(g.owner)} · 마감 (${g.progress}%)`,
-          goalId: g.id, createdBy: g.createdBy || ''
-        });
+      return out;
+    };
+
+    for (const g of state.goals) {
+      const gRepLbl = repeatLabel(g.repeat, g.repeatDays);
+      if (gRepLbl) {
+        const dates = expandDates(g.start || '', g.due || '', g.repeat, g.repeatDays);
+        for (const ds of dates) {
+          items.push({
+            date: ds, kind: 'repeat_goal', owner: g.owner, done: g.status === 'done',
+            label: `🔁 ${g.title}`, sub: `${ownerName(g.owner)} · 반복(${gRepLbl}) · ${g.progress}%`,
+            goalId: g.id, createdBy: g.createdBy || ''
+          });
+        }
+      } else {
+        if (g.start && g.start !== g.due) {
+          items.push({
+            date: g.start, kind: 'start', owner: g.owner, done: g.status === 'done',
+            label: `🚩 ${g.title}`, sub: `${ownerName(g.owner)} · 목표 시작`,
+            goalId: g.id, createdBy: g.createdBy || ''
+          });
+        }
+        if (g.due) {
+          items.push({
+            date: g.due, kind: 'due', owner: g.owner, done: g.status === 'done',
+            label: `🎯 ${g.title}`, sub: `${ownerName(g.owner)} · 마감 (${g.progress}%)`,
+            goalId: g.id, createdBy: g.createdBy || ''
+          });
+        }
       }
       for (const st of (g.subtasks || [])) {
-        if (st.due) {
+        const stRepLbl = repeatLabel(st.repeat, st.repeatDays);
+        if (stRepLbl) {
+          const dates = expandDates(st.due || g.start || '', g.due || '', st.repeat, st.repeatDays);
+          for (const ds of dates) {
+            items.push({
+              date: ds, kind: 'subtask', owner: g.owner, done: Boolean(st.done),
+              label: `🔁 ${st.title}`, sub: `${ownerName(g.owner)} · ${g.title} (${stRepLbl})`,
+              goalId: g.id, subtaskId: st.id, createdBy: g.createdBy || ''
+            });
+          }
+        } else if (st.due) {
           items.push({
             date: st.due, kind: 'subtask', owner: g.owner, done: Boolean(st.done),
             label: `☑ ${st.title}`, sub: `${ownerName(g.owner)} · ${g.title}`,
@@ -1104,7 +1231,18 @@
       }
     }
     for (const ev of state.events) {
-      if (ev.date) {
+      const evRepLbl = repeatLabel(ev.repeat, ev.repeatDays);
+      if (evRepLbl) {
+        const dates = expandDates(ev.date || '', '', ev.repeat, ev.repeatDays);
+        for (const ds of dates) {
+          items.push({
+            date: ds, kind: 'event', owner: ev.owner, done: Boolean(ev.done),
+            label: `🔁 ${ev.time ? ev.time + ' ' : ''}${ev.title}`,
+            sub: `${ownerName(ev.owner)} · 반복(${evRepLbl})${ev.createdBy ? ` · 작성:${ownerName(ev.createdBy)}` : ''}`,
+            eventId: ev.id, createdBy: ev.createdBy || ''
+          });
+        }
+      } else if (ev.date) {
         items.push({
           date: ev.date, kind: 'event', owner: ev.owner, done: Boolean(ev.done),
           label: `${ev.time ? ev.time + ' ' : '📅 '}${ev.title}`,
@@ -1274,6 +1412,9 @@
     if (Number(oldG.progress || 0) !== Number(newP.progress || 0)) diffs.push(`진행률: ${oldG.progress || 0}% → ${newP.progress || 0}%`);
     if (oldG.status !== newP.status) diffs.push(`상태: ${oldG.status === 'done' ? '완료' : '진행 중'} → ${newP.status === 'done' ? '완료' : '진행 중'}`);
     if ((oldG.note || '') !== (newP.note || '')) diffs.push(`메모: "${oldG.note || '없음'}" → "${newP.note || '없음'}"`);
+    const oldRep = repeatLabel(oldG.repeat, oldG.repeatDays) || '없음';
+    const newRep = repeatLabel(newP.repeat, newP.repeatDays) || '없음';
+    if (oldRep !== newRep) diffs.push(`반복: ${oldRep} → ${newRep}`);
     return diffs;
   }
 
@@ -1338,10 +1479,12 @@
       const allowDel = canDelete(g);
       const subHtml = (g.subtasks || []).map(st => {
         const allowStDel = allowEdit && canDelete(st);
+        const stRepLbl = repeatLabel(st.repeat, st.repeatDays);
         return `
         <div class="st-row ${st.done ? 'done' : ''}">
           <input type="checkbox" ${st.done ? 'checked' : ''} ${allowEdit ? '' : 'disabled'} onchange="toggleSubtask('${g.id}','${st.id}')" />
           <span class="st-text">${esc(st.title)}</span>
+          ${stRepLbl ? `<span class="badge a">🔁 ${esc(stRepLbl)}</span>` : ''}
           ${st.createdBy ? `<span style="font-size:10px; color:var(--muted);">${esc(ownerName(st.createdBy))}</span>` : ''}
           ${st.due ? `<span class="badge gray" style="cursor:pointer;" onclick="jumpToDate('${st.due}')">📅 ${st.due.slice(5)}</span>` : ''}
           ${allowStDel
@@ -1384,6 +1527,7 @@
               <div class="goal-meta" style="margin-top:4px;">
                 <span class="badge ${oCls}">${esc(ownerName(g.owner))}</span>
                 <span class="badge gray">${esc(g.cat || '기타')}</span>
+                ${repeatLabel(g.repeat, g.repeatDays) ? `<span class="badge a">🔁 ${esc(repeatLabel(g.repeat, g.repeatDays))}</span>` : ''}
                 ${g.createdBy ? `<span>작성: ${esc(ownerName(g.createdBy))}</span>` : ''}
                 ${g.start || g.due ? `<span>${g.start || '?'} ~ ${g.due || '?'}</span>` : ''}
                 ${dBadge}
@@ -1410,7 +1554,23 @@
             ${allowEdit ? `<div class="st-add">
               <input id="st_txt_${g.id}" type="text" placeholder="하위 할 일 추가 (Enter)" onkeydown="if(event.key==='Enter') addSubtask('${g.id}')" />
               <input id="st_due_${g.id}" type="date" title="할 일 날짜 (캘린더 자동 반영)" />
+              <select id="st_rep_${g.id}" onchange="toggleDowPicker('st_dow_${g.id}', this.value)" title="반복 주기">
+                <option value="none">단일</option>
+                <option value="daily">매일</option>
+                <option value="weekdays">주중</option>
+                <option value="weekends">주말</option>
+                <option value="custom">요일지정</option>
+              </select>
               <button class="btn sm" onclick="addSubtask('${g.id}')">추가</button>
+              <div class="dow-row" id="st_dow_${g.id}" style="width:100%;">
+                <button type="button" class="dow-btn sm" data-d="0" onclick="this.classList.toggle('on')">일</button>
+                <button type="button" class="dow-btn sm" data-d="1" onclick="this.classList.toggle('on')">월</button>
+                <button type="button" class="dow-btn sm" data-d="2" onclick="this.classList.toggle('on')">화</button>
+                <button type="button" class="dow-btn sm" data-d="3" onclick="this.classList.toggle('on')">수</button>
+                <button type="button" class="dow-btn sm" data-d="4" onclick="this.classList.toggle('on')">목</button>
+                <button type="button" class="dow-btn sm" data-d="5" onclick="this.classList.toggle('on')">금</button>
+                <button type="button" class="dow-btn sm" data-d="6" onclick="this.classList.toggle('on')">토</button>
+              </div>
             </div>` : ''}
           </div>
           ${histHtml}
@@ -1437,6 +1597,9 @@
     document.getElementById('gDue').value = prefillDue || addDays(todayStr(), 14);
     document.getElementById('gProgress').value = 0;
     document.getElementById('gStatus').value = 'active';
+    document.getElementById('gRepeat').value = 'none';
+    setDowSelection('gDowRow', []);
+    toggleDowPicker('gDowRow', 'none');
     document.getElementById('gNote').value = '';
     document.getElementById('goalFormCard').style.display = 'block';
     document.getElementById('gTitle').focus();
@@ -1461,6 +1624,9 @@
     document.getElementById('gDue').value = g.due || '';
     document.getElementById('gProgress').value = g.progress || 0;
     document.getElementById('gStatus').value = g.status || 'active';
+    document.getElementById('gRepeat').value = g.repeat || 'none';
+    setDowSelection('gDowRow', g.repeatDays || []);
+    toggleDowPicker('gDowRow', g.repeat || 'none');
     document.getElementById('gNote').value = g.note || '';
     document.getElementById('goalFormCard').style.display = 'block';
     document.getElementById('goalFormCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -1469,6 +1635,12 @@
   window.saveGoal = async () => {
     const title = document.getElementById('gTitle').value.trim();
     if (!title) { toast('목표 제목을 입력해 주세요.', true); return; }
+    const repeat = document.getElementById('gRepeat').value;
+    const repeatDays = repeat === 'custom' ? getDowSelection('gDowRow') : [];
+    if (repeat === 'custom' && !repeatDays.length) {
+      toast('반복할 요일을 1개 이상 선택해 주세요.', true);
+      return;
+    }
     const payload = {
       title,
       owner: document.getElementById('gOwner').value,
@@ -1477,6 +1649,8 @@
       due: document.getElementById('gDue').value,
       progress: Math.max(0, Math.min(100, Number(document.getElementById('gProgress').value) || 0)),
       status: document.getElementById('gStatus').value,
+      repeat,
+      repeatDays,
       note: document.getElementById('gNote').value.trim()
     };
     if (payload.status === 'done') payload.progress = 100;
@@ -1559,10 +1733,21 @@
     const title = tEl.value.trim();
     if (!title) return;
     const due = dEl.value || '';
-    g.subtasks.push({ id: uid('st'), title, due, done: false, createdBy: cfg.activeUser });
+    const rEl = document.getElementById('st_rep_' + goalId);
+    const repeat = rEl ? rEl.value : 'none';
+    const repeatDays = repeat === 'custom' ? getDowSelection('st_dow_' + goalId) : [];
+    if (repeat === 'custom' && !repeatDays.length) {
+      toast('반복할 요일을 1개 이상 선택해 주세요.', true);
+      return;
+    }
+    g.subtasks.push({ id: uid('st'), title, due, repeat, repeatDays, done: false, createdBy: cfg.activeUser });
     tEl.value = ''; dEl.value = '';
+    if (rEl) rEl.value = 'none';
+    setDowSelection('st_dow_' + goalId, []);
+    toggleDowPicker('st_dow_' + goalId, 'none');
     recalcProgressFromSubtasks(g);
-    pushGoalHistory(g, '할 일 추가', [`"${title}"${due ? ` (${due})` : ''}`]);
+    const stRepLbl = repeatLabel(repeat, repeatDays);
+    pushGoalHistory(g, '할 일 추가', [`"${title}"${stRepLbl ? ` (반복:${stRepLbl})` : due ? ` (${due})` : ''}`]);
     await commit('할 일 추가', `${g.title} > ${title}`);
   };
 
@@ -1624,7 +1809,11 @@
       `<div class="cal-head ${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${d}</div>`
     ).join('');
 
-    let allItems = getCalendarItems();
+    const firstDay = new Date(y, m, 1).getDay();
+    const startDt = new Date(y, m, 1 - firstDay);
+    const endDt = new Date(startDt.getFullYear(), startDt.getMonth(), startDt.getDate() + 41);
+    const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    let allItems = getCalendarItems(fmt(startDt), fmt(endDt));
     if (ui.calOwner !== 'all') allItems = allItems.filter(it => it.owner === ui.calOwner);
     const byDate = {};
     for (const it of allItems) {
@@ -1632,8 +1821,6 @@
       byDate[it.date].push(it);
     }
 
-    const firstDay = new Date(y, m, 1).getDay();
-    const startDt = new Date(y, m, 1 - firstDay);
     const t = todayStr();
     let html = '';
     for (let i = 0; i < 42; i++) {
@@ -1719,11 +1906,21 @@
     if (!title) { toast('일정 내용을 입력해 주세요.', true); return; }
     const owner = document.getElementById('evOwner').value;
     const time = document.getElementById('evTime').value;
-    state.events.push({ id: uid('e'), title, date: ui.selDate, time, owner, done: false, createdBy: cfg.activeUser });
+    const repeat = document.getElementById('evRepeat').value;
+    const repeatDays = repeat === 'custom' ? getDowSelection('evDowRow') : [];
+    if (repeat === 'custom' && !repeatDays.length) {
+      toast('반복할 요일을 1개 이상 선택해 주세요.', true);
+      return;
+    }
+    state.events.push({ id: uid('e'), title, date: ui.selDate, time, owner, repeat, repeatDays, done: false, createdBy: cfg.activeUser });
     document.getElementById('evTitle').value = '';
     document.getElementById('evTime').value = '';
-    await commit('일정 등록', `${ui.selDate} ${title}`);
-    toast('일정이 등록되었어요.');
+    document.getElementById('evRepeat').value = 'none';
+    setDowSelection('evDowRow', []);
+    toggleDowPicker('evDowRow', 'none');
+    const repLbl = repeatLabel(repeat, repeatDays);
+    await commit('일정 등록', `${ui.selDate} ${title}${repLbl ? ` (반복:${repLbl})` : ''}`);
+    toast(repLbl ? `반복 일정(${repLbl})이 캘린더에 등록되었어요!` : '일정이 등록되었어요.');
   };
   window.toggleEventDone = async (id) => {
     const ev = state.events.find(x => x.id === id);
