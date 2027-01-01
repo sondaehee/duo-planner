@@ -474,7 +474,7 @@
       <div class="side-meta" id="sideMeta">
         <div>접속자: <strong id="onlineUsersTxt">-</strong></div>
         <div style="margin-top:4px;">최근 업데이트:<br><strong id="lastUpdatedTxt">-</strong></div>
-        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v2.8</div>
+        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v2.9</div>
       </div>
     </aside>
 
@@ -544,7 +544,7 @@
         <div class="panel-head">
           <div>
             <h1 id="todayPageTitle">오늘의 일정 &amp; 할 일</h1>
-            <p>하루 할 일을 크게 모아보고, 서로 확인하며 댓글로 소통할 수 있어요.</p>
+            <p>매일 반복되는 습관 챌린지만 깔끔하게 모아 한 번에 체크해요.</p>
           </div>
           <div class="pill-row">
             <button class="btn sm" onclick="shiftTodayDate(-1)">◀ 어제</button>
@@ -1413,7 +1413,7 @@
   function renderSidebarMeta() {
     const activeGoals = state.goals.filter(g => g.status !== 'done').length;
     const t = todayStr();
-    const todayCnt = getCalendarItems(t, t).filter(it => it.date === t).length;
+    const todayCnt = getCalendarItems(t, t).filter(it => it.date === t && it.isDaily && (it.kind === 'subtask' || it.kind === 'event')).length;
     document.getElementById('cntToday').textContent = todayCnt;
     document.getElementById('cntGoals').textContent = activeGoals;
     document.getElementById('cntEvents').textContent = getCalendarItems().length;
@@ -1571,13 +1571,13 @@
       `<button class="pill-btn ${ui.todayOwner === o.k ? 'active' : ''}" onclick="setTodayOwner('${o.k}')">${esc(o.l)}</button>`
     ).join('');
 
-    let items = getCalendarItems(ds, ds).filter(it => it.date === ds);
+    let items = getCalendarItems(ds, ds).filter(it => it.date === ds && it.isDaily && (it.kind === 'subtask' || it.kind === 'event'));
     if (ui.todayOwner !== 'all') items = items.filter(it => it.owner === ui.todayOwner);
     const doneCnt = items.filter(it => it.done).length;
     document.getElementById('todayProgressSummary').textContent = `${doneCnt} / ${items.length} 완료`;
 
     if (!items.length) {
-      wrap.innerHTML = `<div class="empty-state" style="padding:36px 16px;">이 날짜에 예정된 할 일·일정이 없어요.</div>`;
+      wrap.innerHTML = `<div class="empty-state" style="padding:36px 16px;">오늘 체크할 매일 반복 습관이 없어요. 목표에서 <strong>매일 반복</strong> 습관을 추가해 보세요!</div>`;
       return;
     }
 
@@ -1593,7 +1593,7 @@
         const g = state.goals.find(x => x.id === it.goalId);
         const st = g ? g.subtasks.find(x => x.id === it.subtaskId) : null;
         checkHtml = allowEdit
-          ? `<input type="checkbox" ${it.done ? 'checked' : ''} style="width:16px; height:16px; accent-color:var(--primary); cursor:pointer; flex-shrink:0;" onchange="toggleSubtask('${it.goalId}','${it.subtaskId}','${ds}')" />`
+          ? `<button class="btn xs ${it.done ? '' : 'primary'}" style="flex-shrink:0;" onclick="toggleSubtask('${it.goalId}','${it.subtaskId}','${ds}')">${it.done ? '✓ 완료됨' : '☐ 완료 체크'}</button>`
           : `<span style="font-size:12px; color:var(--muted); flex-shrink:0;" title="상대방 항목은 읽기 전용이에요">🔒</span>`;
         if (g && st) {
           if (repeatLabel(st.repeat, st.repeatDays)) {
@@ -1616,7 +1616,7 @@
       } else if (it.kind === 'event') {
         const ev = state.events.find(x => x.id === it.eventId);
         checkHtml = allowEdit
-          ? `<input type="checkbox" ${it.done ? 'checked' : ''} style="width:16px; height:16px; accent-color:var(--primary); cursor:pointer; flex-shrink:0;" onchange="toggleEventDone('${it.eventId}')" />`
+          ? `<button class="btn xs ${it.done ? '' : 'primary'}" style="flex-shrink:0;" onclick="toggleEventDone('${it.eventId}')">${it.done ? '✓ 완료됨' : '☐ 완료 체크'}</button>`
           : `<span style="font-size:12px; color:var(--muted); flex-shrink:0;" title="상대방 일정은 읽기 전용이에요">🔒</span>`;
         if (ev) {
           metaTxt = ev.time ? `${ev.time} · 일정` : '일정';
@@ -1657,8 +1657,8 @@
 
       return `<div class="today-card ${it.done ? 'done' : ''}">
         <div class="today-line">
-          ${checkHtml}
           <span class="today-line-title" title="${esc(it.label)}">${esc(it.label)}</span>
+          ${checkHtml}
           <span class="today-line-meta" title="${esc(metaTxt)}">${esc(metaTxt)}</span>
           <span class="badge ${oCls}" style="flex-shrink:0;">${esc(ownerName(it.owner))}</span>
           ${cmtBtn}
