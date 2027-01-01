@@ -481,7 +481,7 @@
       <div class="side-meta" id="sideMeta">
         <div>접속자: <strong id="onlineUsersTxt">-</strong></div>
         <div style="margin-top:4px;">최근 업데이트:<br><strong id="lastUpdatedTxt">-</strong></div>
-        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v3.3</div>
+        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v3.4</div>
       </div>
     </aside>
 
@@ -1373,10 +1373,10 @@
             });
           }
         } else {
-          const fallbackDate = st.due || g.due || g.start || todayStr();
+          const fallbackDate = st.due || st.createdDate || g.start || todayStr();
           items.push({
             date: fallbackDate, kind: 'subtask', owner: g.owner, done: Boolean(st.done),
-            label: `☑ ${st.title}`, sub: `${ownerName(g.owner)} · ${g.title}${st.due ? '' : ' (날짜 미지정)'}`,
+            label: `☑ ${st.title}`, sub: `${ownerName(g.owner)} · ${g.title}${st.due ? '' : ' (등록일 기준)'}`,
             goalId: g.id, subtaskId: st.id, createdBy: g.createdBy || ''
           });
         }
@@ -2337,7 +2337,7 @@
       toast('반복할 요일을 1개 이상 선택해 주세요.', true);
       return;
     }
-    g.subtasks.push({ id: uid('st'), title, due, repeat, repeatDays, done: false, completedDates: [], createdBy: cfg.activeUser });
+    g.subtasks.push({ id: uid('st'), title, due, repeat, repeatDays, done: false, completedDates: [], createdDate: todayStr(), createdBy: cfg.activeUser });
     delete ui.stDrafts[goalId];
     tEl.value = ''; dEl.value = '';
     if (rEl) rEl.value = 'none';
