@@ -1,0 +1,1657 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>듀오 플래너 · 2인 공유 목표 &amp; 캘린더</title>
+  <style>
+    :root {
+      --bg: #F7F7F8;
+      --card: #FFFFFF;
+      --subtle: #F1F1F3;
+      --border: #E6E6E9;
+      --border-strong: #C8C9D0;
+      --ink: #1C1C21;
+      --muted: #62636C;
+      --primary: #4F5BD5;
+      --primary-hover: #414BB8;
+      --primary-soft: #EEF0FC;
+      --user-a: #4F5BD5;
+      --user-a-soft: #EEF0FC;
+      --user-b: #C25E00;
+      --user-b-soft: #FEF3C7;
+      --both: #067647;
+      --both-soft: #ECFDF3;
+      --danger: #B42318;
+      --danger-soft: #FEF3F2;
+      --warn: #93500A;
+      --warn-soft: #FFFAEB;
+      --radius: 10px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: 'Pretendard Variable', 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-size: 13.5px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, select, textarea { font-family: inherit; font-size: inherit; color: inherit; }
+    button { cursor: pointer; }
+    a { color: var(--primary); }
+
+    /* Layout Shell */
+    .app-shell { min-height: 100vh; display: flex; flex-direction: column; }
+
+    .topbar {
+      position: sticky; top: 0; z-index: 40;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 16px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 15px; letter-spacing: -0.02em; }
+    .brand-mark {
+      width: 28px; height: 28px; border-radius: 8px;
+      background: var(--primary); color: #fff;
+      display: grid; place-items: center; font-size: 14px; font-weight: 800;
+    }
+    .brand-sub { font-size: 11px; color: var(--muted); font-weight: 500; }
+
+    .topbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--card);
+      font-size: 11.5px; font-weight: 600; color: var(--muted);
+      white-space: nowrap;
+    }
+    .sync-pill.ok { background: var(--both-soft); border-color: #ABEFC6; color: var(--both); }
+    .sync-pill.busy { background: var(--primary-soft); border-color: #C7D2FE; color: var(--primary); }
+    .sync-pill.err { background: var(--danger-soft); border-color: #FECDCA; color: var(--danger); }
+    .pulse-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+    .sync-pill.ok .pulse-dot { animation: pulse 2s infinite; }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+    .user-switch {
+      display: inline-flex; background: var(--subtle); padding: 2px; border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .user-switch button {
+      border: none; background: transparent; padding: 4px 10px; border-radius: 6px;
+      font-size: 12px; font-weight: 600; color: var(--muted); transition: all .12s;
+    }
+    .user-switch button.active-a { background: #fff; color: var(--user-a); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+    .user-switch button.active-b { background: #fff; color: var(--user-b); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+
+    .body-wrap {
+      flex: 1; width: 100%; max-width: 1280px; margin: 0 auto;
+      display: grid; grid-template-columns: 196px minmax(0, 1fr); gap: 18px;
+      padding: 16px;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      display: flex; flex-direction: column; gap: 4px;
+      position: sticky; top: 68px; align-self: start;
+    }
+    .nav-lbl {
+      font-size: 10px; font-weight: 700; letter-spacing: 0.06em; color: var(--muted);
+      padding: 6px 10px 2px; text-transform: uppercase;
+    }
+    .tab-btn {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      width: 100%; padding: 8px 10px; border: none; background: transparent;
+      border-left: 3px solid transparent; border-radius: 7px;
+      font-size: 13px; font-weight: 500; color: #4A4B54; text-align: left;
+      transition: background .12s, color .12s;
+    }
+    .tab-btn:hover { background: var(--subtle); color: var(--ink); }
+    .tab-btn.active { background: var(--primary-soft); border-left-color: var(--primary); color: var(--primary); font-weight: 700; }
+    .tab-cnt {
+      font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 999px;
+      background: var(--subtle); color: var(--muted);
+    }
+    .tab-btn.active .tab-cnt { background: #fff; color: var(--primary); }
+
+    .side-meta {
+      margin-top: 12px; padding: 11px 12px;
+      background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+      font-size: 11.5px; color: var(--muted);
+    }
+    .side-meta strong { color: var(--ink); font-weight: 600; }
+
+    /* Main Panel */
+    .main { min-width: 0; }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; animation: fadeIn .14s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: translateY(0); } }
+
+    .panel-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      margin-bottom: 14px; flex-wrap: wrap;
+    }
+    .panel-head h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+    .panel-head p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+
+    /* Cards & Controls */
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 15px 16px;
+    }
+    .stack { display: flex; flex-direction: column; gap: 12px; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    .kpi-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 13px 14px; text-align: left; width: 100%;
+      transition: border-color .14s, background .14s;
+    }
+    .kpi-card:hover { border-color: var(--border-strong); background: #FCFCFD; }
+    .kpi-lbl { font-size: 11.5px; color: var(--muted); font-weight: 500; }
+    .kpi-val { font-size: 22px; font-weight: 700; margin-top: 4px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+    .kpi-sub { font-size: 11px; color: var(--muted); margin-top: 3px; }
+
+    .home-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px; }
+    .section-title {
+      font-size: 13.5px; font-weight: 700; margin: 0 0 10px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+
+    .pbar-bg { width: 100%; height: 7px; background: #ECECEF; border-radius: 999px; overflow: hidden; }
+    .pbar-fill { height: 100%; border-radius: 999px; background: var(--primary); transition: width .28s ease; }
+    .pbar-fill.a { background: var(--user-a); }
+    .pbar-fill.b { background: var(--user-b); }
+    .pbar-fill.both { background: var(--both); }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      padding: 6px 12px; border-radius: 7px; border: 1px solid var(--border);
+      background: var(--card); color: var(--ink); font-size: 12.5px; font-weight: 600;
+      transition: all .12s; white-space: nowrap;
+    }
+    .btn:hover { background: var(--subtle); }
+    .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .btn.primary:hover { background: var(--primary-hover); }
+    .btn.danger { color: var(--danger); border-color: #FECDCA; background: #fff; }
+    .btn.danger:hover { background: var(--danger-soft); }
+    .btn.sm { padding: 4px 8px; font-size: 11.5px; border-radius: 6px; }
+    .btn.xs { padding: 2px 6px; font-size: 11px; border-radius: 5px; }
+
+    .pill-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .pill-btn {
+      padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--card); color: #4A4B54;
+    }
+    .pill-btn:hover { background: var(--subtle); }
+    .pill-btn.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 7px; border-radius: 5px; font-size: 11px; font-weight: 600; white-space: nowrap;
+    }
+    .badge.a { background: var(--user-a-soft); color: var(--user-a); }
+    .badge.b { background: var(--user-b-soft); color: var(--user-b); }
+    .badge.both { background: var(--both-soft); color: var(--both); }
+    .badge.gray { background: var(--subtle); color: var(--muted); }
+    .badge.warn { background: var(--warn-soft); color: var(--warn); }
+    .badge.danger { background: var(--danger-soft); color: var(--danger); }
+
+    /* Forms */
+    .form-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    .form-col-2 { grid-column: span 2; }
+    .form-col-4 { grid-column: span 4; }
+    .field label { display: block; font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 3px; }
+    .field input, .field select, .field textarea {
+      width: 100%; padding: 7px 9px; border: 1px solid var(--border-strong); border-radius: 7px;
+      background: #fff; font-size: 12.5px; outline: none;
+    }
+    .field input:focus, .field select:focus, .field textarea:focus {
+      border-color: var(--primary); box-shadow: 0 0 0 2px rgba(79, 91, 213, 0.14);
+    }
+
+    /* Goal Cards */
+    .goal-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 13px 15px; display: flex; flex-direction: column; gap: 8px;
+      transition: border-color .12s;
+    }
+    .goal-card:hover { border-color: var(--border-strong); }
+    .goal-card.done { background: #FAFAFB; opacity: 0.82; }
+    .goal-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+    .goal-title { font-size: 14px; font-weight: 700; margin: 0; }
+    .goal-card.done .goal-title { text-decoration: line-through; color: var(--muted); }
+    .goal-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); }
+    .goal-prog-row { display: flex; align-items: center; gap: 10px; }
+    .goal-prog-row input[type="range"] { flex: 1; accent-color: var(--primary); cursor: pointer; }
+    .goal-pct { font-size: 12.5px; font-weight: 700; min-width: 38px; text-align: right; font-variant-numeric: tabular-nums; }
+
+    .subtasks {
+      border-top: 1px dashed var(--border); padding-top: 8px;
+      display: flex; flex-direction: column; gap: 5px;
+    }
+    .st-row {
+      display: flex; align-items: center; gap: 7px; font-size: 12.5px;
+      padding: 4px 6px; border-radius: 6px; background: #FAFAFB;
+    }
+    .st-row input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--primary); cursor: pointer; }
+    .st-row.done .st-text { text-decoration: line-through; color: var(--muted); }
+    .st-text { flex: 1; min-width: 0; word-break: break-word; }
+    .st-add { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+    .st-add input[type="text"] { flex: 1; min-width: 140px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; }
+    .st-add input[type="date"] { padding: 4px 7px; border: 1px solid var(--border); border-radius: 6px; font-size: 11.5px; }
+
+    /* Calendar Grid (inspired by ai-agnet) */
+    .cal-layout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(260px, 0.9fr); gap: 12px; align-items: start; }
+    .cal-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+    .cal-month-title { font-size: 16px; font-weight: 700; letter-spacing: -0.02em; }
+    .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+    .cal-head {
+      text-align: center; font-size: 11px; font-weight: 700; padding: 5px 2px;
+      border-radius: 6px; background: var(--subtle); color: var(--muted);
+    }
+    .cal-head.sun { color: var(--danger); }
+    .cal-head.sat { color: var(--primary); }
+    .cal-cell {
+      min-height: 82px; border: 1px solid var(--border); border-radius: 8px;
+      padding: 4px 5px; background: #fff; cursor: pointer;
+      display: flex; flex-direction: column; gap: 2px;
+      transition: border-color .12s, background .12s;
+    }
+    .cal-cell:hover { border-color: #93C5FD; background: #F8FAFC; }
+    .cal-cell.other { background: #FAFAFB; opacity: 0.48; }
+    .cal-cell.today { border: 2px solid var(--primary); background: #F5F7FF; }
+    .cal-cell.selected { box-shadow: 0 0 0 2px #1C1C21; }
+    .cal-num { font-size: 11.5px; font-weight: 700; color: var(--ink); line-height: 1.2; margin-bottom: 1px; }
+    .cal-num.sun { color: var(--danger); }
+    .cal-num.sat { color: var(--primary); }
+    .cal-chip {
+      font-size: 10px; line-height: 1.3; padding: 1.5px 4px; border-radius: 4px;
+      font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .cal-chip.a { background: var(--user-a-soft); color: var(--user-a); }
+    .cal-chip.b { background: var(--user-b-soft); color: var(--user-b); }
+    .cal-chip.both { background: var(--both-soft); color: var(--both); }
+    .cal-chip.done { text-decoration: line-through; opacity: 0.6; }
+    .cal-more { font-size: 10px; color: var(--muted); font-weight: 600; padding-left: 2px; }
+
+    .day-item {
+      border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+      background: #fff;
+    }
+    .day-item.done { opacity: 0.62; }
+    .day-item-title { font-size: 12.5px; font-weight: 600; }
+    .day-item.done .day-item-title { text-decoration: line-through; }
+    .day-item-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    .list-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 12.5px;
+    }
+    .list-row:last-child { border-bottom: none; }
+
+    .empty-state {
+      text-align: center; padding: 24px 12px; color: var(--muted); font-size: 12.5px;
+      border: 1px dashed var(--border-strong); border-radius: 8px; background: #FAFAFB;
+    }
+
+    /* Toast */
+    #toast-stack {
+      position: fixed; top: 64px; right: 16px; z-index: 90;
+      display: flex; flex-direction: column; gap: 6px; max-width: 320px; pointer-events: none;
+    }
+    .toast {
+      pointer-events: auto; background: #1C1C21; color: #fff;
+      padding: 9px 13px; border-radius: 9px; font-size: 12px; font-weight: 500;
+      border-left: 3px solid #34D399; box-shadow: 0 8px 20px rgba(0,0,0,0.18);
+      animation: slideIn .18s ease-out;
+    }
+    .toast.err { border-left-color: #F87171; }
+    @keyframes slideIn { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: translateX(0); } }
+
+    .hint-box {
+      background: var(--primary-soft); border: 1px solid #C7D2FE; color: #2D3691;
+      border-radius: 8px; padding: 10px 12px; font-size: 12px; line-height: 1.55;
+    }
+    .code-pre {
+      background: #1C1C21; color: #E5E7EB; border-radius: 8px; padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px;
+      max-height: 180px; overflow: auto; white-space: pre; line-height: 1.45;
+    }
+
+    /* Responsive Mobile */
+    @media (max-width: 960px) {
+      .body-wrap { grid-template-columns: 1fr; padding: 12px; gap: 12px; }
+      .sidebar {
+        position: static; flex-direction: row; overflow-x: auto; gap: 4px;
+        background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+        padding: 5px;
+      }
+      .nav-lbl, .side-meta { display: none; }
+      .tab-btn { border-left: none; border-bottom: 2px solid transparent; width: auto; white-space: nowrap; padding: 7px 10px; }
+      .tab-btn.active { border-left: none; border-bottom-color: var(--primary); }
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .home-grid, .cal-layout { grid-template-columns: 1fr; }
+      .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .form-col-4 { grid-column: span 2; }
+      .cal-cell { min-height: 62px; padding: 3px; }
+    }
+    @media (max-width: 520px) {
+      .form-grid { grid-template-columns: 1fr; }
+      .form-col-2, .form-col-4 { grid-column: span 1; }
+      .cal-chip { font-size: 9px; padding: 1px 3px; }
+    }
+  </style>
+</head>
+<body>
+<div class="app-shell">
+  <!-- 상단 헤더 -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">D</span>
+      <div>
+        <div>듀오 플래너</div>
+        <div class="brand-sub">2인 공유 목표 · 통합 캘린더</div>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="sync-pill" id="syncPill" title="클라우드 연동 상태">
+        <span class="pulse-dot"></span>
+        <span id="syncText">로컬 저장 모드</span>
+      </div>
+      <div class="user-switch" id="userSwitch" title="현재 작성자 선택">
+        <button id="btnUserA" onclick="setActiveUser('A')">사용자 A</button>
+        <button id="btnUserB" onclick="setActiveUser('B')">사용자 B</button>
+      </div>
+      <button class="btn sm" onclick="manualSync()" title="지금 동기화">↻ 동기화</button>
+    </div>
+  </header>
+
+  <div class="body-wrap">
+    <!-- 좌측 사이드바 -->
+    <aside class="sidebar">
+      <div class="nav-lbl">메뉴</div>
+      <button class="tab-btn active" id="nav-home" onclick="switchTab('home')">
+        <span>📊 홈 요약</span>
+      </button>
+      <button class="tab-btn" id="nav-goals" onclick="switchTab('goals')">
+        <span>🎯 전체 목표</span>
+        <span class="tab-cnt" id="cntGoals">0</span>
+      </button>
+      <button class="tab-btn" id="nav-calendar" onclick="switchTab('calendar')">
+        <span>📅 통합 캘린더</span>
+        <span class="tab-cnt" id="cntEvents">0</span>
+      </button>
+      <button class="tab-btn" id="nav-settings" onclick="switchTab('settings')">
+        <span>⚙️ 설정 · 연동</span>
+      </button>
+
+      <div class="side-meta" id="sideMeta">
+        <div>접속자: <strong id="onlineUsersTxt">-</strong></div>
+        <div style="margin-top:4px;">최근 업데이트:<br><strong id="lastUpdatedTxt">-</strong></div>
+      </div>
+    </aside>
+
+    <!-- 메인 컨텐츠 -->
+    <main class="main">
+      <!-- TAB 1: 홈 요약 -->
+      <section class="tab-panel active" id="tab-home">
+        <div class="panel-head">
+          <div>
+            <h1>한눈에 보는 우리 목표</h1>
+            <p>목표의 시작일·마감일과 하위 할 일이 캘린더에 자동으로 반영돼요.</p>
+          </div>
+          <div class="pill-row">
+            <button class="btn" onclick="switchTab('calendar')">📅 캘린더 열기</button>
+            <button class="btn primary" onclick="switchTab('goals'); openGoalForm();">＋ 목표 추가</button>
+          </div>
+        </div>
+
+        <div class="stack">
+          <div id="localBanner" class="hint-box" style="display:none;">
+            현재는 <strong>이 기기 내부(로컬)</strong>에만 저장 중이에요. 내 컴퓨터가 꺼져도 두 사람이 함께 입력·업데이트하려면
+            <a href="javascript:void(0)" onclick="switchTab('settings')" style="font-weight:700;">설정 · 연동</a>에서 무료 구글 시트 URL을 1분 만에 연결해 주세요!
+          </div>
+
+          <div class="kpi-grid" id="homeKpis"></div>
+
+          <div class="home-grid">
+            <div class="card">
+              <div class="section-title">
+                <span>담당별 진행률</span>
+                <span class="badge gray" id="homeTodayBadge"></span>
+              </div>
+              <div id="ownerBars" class="stack"></div>
+            </div>
+
+            <div class="card">
+              <div class="section-title">
+                <span>다가오는 마감 · D-Day</span>
+                <button class="btn xs" onclick="switchTab('goals')">전체 보기</button>
+              </div>
+              <div id="upcomingList"></div>
+            </div>
+          </div>
+
+          <div class="home-grid">
+            <div class="card">
+              <div class="section-title">
+                <span>오늘의 일정 &amp; 할 일</span>
+                <button class="btn xs" onclick="switchTab('calendar'); goToday();">오늘 이동</button>
+              </div>
+              <div id="todayItems"></div>
+            </div>
+
+            <div class="card">
+              <div class="section-title">
+                <span>최근 변경 기록</span>
+                <span class="badge gray" id="logCountBadge">0건</span>
+              </div>
+              <div id="recentLogs"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: 전체 목표 -->
+      <section class="tab-panel" id="tab-goals">
+        <div class="panel-head">
+          <div>
+            <h1>전체 목표 관리</h1>
+            <p>목표나 하위 할 일에 날짜를 넣으면 통합 캘린더에 자동 표시돼요.</p>
+          </div>
+          <button class="btn primary" onclick="toggleGoalForm()">＋ 새 목표 등록</button>
+        </div>
+
+        <div class="stack">
+          <!-- 목표 추가/수정 폼 -->
+          <div class="card" id="goalFormCard" style="display:none; border-color:var(--primary);">
+            <div class="section-title">
+              <span id="goalFormTitle">새 목표 등록</span>
+              <button class="btn xs" onclick="closeGoalForm()">닫기</button>
+            </div>
+            <div class="form-grid">
+              <div class="field form-col-2">
+                <label>목표 제목 *</label>
+                <input id="gTitle" type="text" placeholder="예: 월 4회 함께 러닝하기" />
+              </div>
+              <div class="field">
+                <label>담당</label>
+                <select id="gOwner">
+                  <option value="both">공동 목표</option>
+                  <option value="A">사용자 A</option>
+                  <option value="B">사용자 B</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>카테고리</label>
+                <select id="gCat">
+                  <option value="건강·운동">건강·운동</option>
+                  <option value="자기계발">자기계발</option>
+                  <option value="재테크">재테크</option>
+                  <option value="여행·취미">여행·취미</option>
+                  <option value="생활·루틴">생활·루틴</option>
+                  <option value="기타">기타</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>시작일 (캘린더 자동 표시)</label>
+                <input id="gStart" type="date" />
+              </div>
+              <div class="field">
+                <label>마감일 (캘린더 자동 표시)</label>
+                <input id="gDue" type="date" />
+              </div>
+              <div class="field">
+                <label>진행률 (%)</label>
+                <input id="gProgress" type="number" min="0" max="100" value="0" />
+              </div>
+              <div class="field">
+                <label>상태</label>
+                <select id="gStatus">
+                  <option value="active">진행 중</option>
+                  <option value="done">완료</option>
+                </select>
+              </div>
+              <div class="field form-col-4">
+                <label>메모</label>
+                <input id="gNote" type="text" placeholder="목표 달성 기준이나 메모 (선택)" />
+              </div>
+            </div>
+            <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:10px;">
+              <button class="btn" onclick="closeGoalForm()">취소</button>
+              <button class="btn primary" onclick="saveGoal()">저장 및 캘린더 반영</button>
+            </div>
+          </div>
+
+          <!-- 필터 바 -->
+          <div class="card" style="padding:10px 12px; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+            <div class="pill-row" id="goalOwnerFilters"></div>
+            <div class="pill-row" id="goalStatusFilters"></div>
+          </div>
+
+          <!-- 목표 리스트 -->
+          <div id="goalsList" class="stack"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: 통합 캘린더 -->
+      <section class="tab-panel" id="tab-calendar">
+        <div class="panel-head">
+          <div>
+            <h1>통합 월간 캘린더</h1>
+            <p>목표 시작일(🚩), 목표 마감일(🎯), 하위 할 일(☑), 일반 일정(📅)이 자동으로 모여요.</p>
+          </div>
+          <div class="pill-row" id="calOwnerFilters"></div>
+        </div>
+
+        <div class="cal-layout">
+          <div class="card">
+            <div class="cal-nav">
+              <div class="pill-row">
+                <button class="btn sm" onclick="shiftMonth(-1)">◀ 이전</button>
+                <span class="cal-month-title" id="calMonthTitle"></span>
+                <button class="btn sm" onclick="shiftMonth(1)">다음 ▶</button>
+              </div>
+              <div class="pill-row">
+                <button class="btn sm" onclick="goToday()">오늘</button>
+                <span class="badge both">공동</span>
+                <span class="badge a" id="legendA">A</span>
+                <span class="badge b" id="legendB">B</span>
+              </div>
+            </div>
+            <div class="cal-grid" id="calHead"></div>
+            <div class="cal-grid" id="calBody" style="margin-top:4px;"></div>
+          </div>
+
+          <!-- 선택한 날짜 상세 + 빠른 등록 -->
+          <div class="card stack">
+            <div class="section-title" style="margin-bottom:0;">
+              <span id="selDateTitle">날짜 선택</span>
+              <span class="badge gray" id="selDateCnt">0건</span>
+            </div>
+            <div id="selDateList" class="stack" style="gap:7px;"></div>
+
+            <div style="border-top:1px solid var(--border); padding-top:10px;">
+              <div style="font-size:12px; font-weight:700; margin-bottom:7px;">이 날짜에 빠른 일정 추가</div>
+              <div class="stack" style="gap:7px;">
+                <div class="field">
+                  <input id="evTitle" type="text" placeholder="일정 내용 (예: 저녁 약속, 운동)" />
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+                  <div class="field">
+                    <select id="evOwner">
+                      <option value="both">공동</option>
+                      <option value="A">사용자 A</option>
+                      <option value="B">사용자 B</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <input id="evTime" type="time" />
+                  </div>
+                </div>
+                <div style="display:flex; gap:6px;">
+                  <button class="btn primary sm" style="flex:1;" onclick="addQuickEvent()">＋ 일정 등록</button>
+                  <button class="btn sm" onclick="quickGoalFromDate()">🎯 마감 목표</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: 설정 · 연동 -->
+      <section class="tab-panel" id="tab-settings">
+        <div class="panel-head">
+          <div>
+            <h1>설정 · 클라우드 연동</h1>
+            <p>PC가 꺼져도 두 사용자가 어디서나 입력·공유할 수 있도록 구글 시트와 연결하세요.</p>
+          </div>
+        </div>
+
+        <div class="stack">
+          <div class="card">
+            <div class="section-title">1. 사용자 이름 설정</div>
+            <div class="form-grid" style="grid-template-columns:1fr 1fr auto;">
+              <div class="field">
+                <label>사용자 A 이름 (파란색)</label>
+                <input id="setNameA" type="text" maxlength="16" placeholder="예: 나" />
+              </div>
+              <div class="field">
+                <label>사용자 B 이름 (주황색)</label>
+                <input id="setNameB" type="text" maxlength="16" placeholder="예: 상대방" />
+              </div>
+              <div class="field" style="display:flex; align-items:flex-end;">
+                <button class="btn primary" onclick="saveNames()">이름 저장</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card stack">
+            <div class="section-title" style="margin-bottom:0;">
+              <span>2. 24시간 클라우드 실시간 동기화 (Google Apps Script)</span>
+              <span class="badge gray" id="cloudStatusBadge">미연결</span>
+            </div>
+            <div class="hint-box">
+              <strong>왜 무료 구글 시트 연동인가요?</strong><br />
+              • 여기 컴퓨터가 꺼져 있어도 24시간 두 사용자가 스마트폰·PC로 입력·수정 가능<br />
+              • 데이터가 100% 본인 구글 드라이브(시트)에만 저장되어 개인정보가 안전<br />
+              • 한 명만 연결한 뒤 아래 <strong>[상대방 초대 링크 복사]</strong>로 보내면 상대방은 설정 없이 바로 공유!
+            </div>
+            <div class="form-grid" style="grid-template-columns:2fr 1fr;">
+              <div class="field">
+                <label>Apps Script 웹 앱 URL</label>
+                <input id="setApiUrl" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+              </div>
+              <div class="field">
+                <label>방 PIN (선택, Code.gs와 동일)</label>
+                <input id="setPin" type="password" placeholder="비워두면 PIN 없음" />
+              </div>
+            </div>
+            <div class="pill-row">
+              <button class="btn primary" onclick="saveCloudConfig()">연결 및 저장</button>
+              <button class="btn" onclick="copyInviteLink()">🔗 상대방 초대 링크 복사</button>
+              <button class="btn danger" onclick="disconnectCloud()">연동 해제</button>
+            </div>
+
+            <details style="margin-top:4px;">
+              <summary style="cursor:pointer; font-size:12px; font-weight:700; color:var(--primary);">
+                ▸ 1분 설치 방법 &amp; Code.gs 코드 보기
+              </summary>
+              <div class="stack" style="margin-top:8px;">
+                <ol style="margin:0; padding-left:18px; font-size:12px; color:var(--ink); line-height:1.7;">
+                  <li>새 Google 스프레드시트를 열어요 (<code>sheets.new</code>)</li>
+                  <li>상단 <strong>[확장 프로그램] → [Apps Script]</strong>를 눌러요</li>
+                  <li>기존 코드를 지우고 아래 코드를 붙여넣고 저장해요</li>
+                  <li><strong>[배포] → [새 배포] → 유형: 웹 앱</strong> (실행: 나 / 액세스: 모든 사용자)</li>
+                  <li>나온 웹 앱 URL을 위 칸에 붙여넣고 <strong>[연결 및 저장]</strong>을 누르면 끝!</li>
+                </ol>
+                <div style="display:flex; justify-content:flex-end;">
+                  <button class="btn sm" onclick="copyGsCode()">📋 Code.gs 코드 복사</button>
+                </div>
+                <pre class="code-pre" id="gsPreview">불러오는 중...</pre>
+              </div>
+            </details>
+          </div>
+
+          <div class="card">
+            <div class="section-title">3. 백업 · 복원</div>
+            <div class="pill-row">
+              <button class="btn" onclick="exportJson()">⬇ JSON 백업 다운로드</button>
+              <button class="btn" onclick="document.getElementById('importFile').click()">⬆ JSON 불러오기</button>
+              <input id="importFile" type="file" accept="application/json" style="display:none;" onchange="importJson(event)" />
+              <button class="btn danger" onclick="resetDemoData()">예시 데이터로 초기화</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<div id="toast-stack"></div>
+
+<script>
+(() => {
+  const LS_DATA = 'duo_planner_data_v1';
+  const LS_CFG  = 'duo_planner_cfg_v1';
+  const POLL_MS = 20000;
+
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const uid = (p) => p + '_' + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
+  const pad = (n) => String(n).padStart(2, '0');
+  const todayStr = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  };
+  const addDays = (dateStr, n) => {
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const dt = new Date(y, m - 1, d + n);
+    return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+  };
+  const diffDays = (target) => {
+    if (!target) return null;
+    const t = todayStr();
+    const a = new Date(t + 'T00:00:00');
+    const b = new Date(target + 'T00:00:00');
+    return Math.round((b - a) / 86400000);
+  };
+  const ddayLabel = (d) => {
+    const n = diffDays(d);
+    if (n === null) return '';
+    if (n === 0) return 'D-Day';
+    return n > 0 ? `D-${n}` : `D+${Math.abs(n)}`;
+  };
+  const nowStr = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
+  function makeDemoData() {
+    const t = todayStr();
+    return {
+      meta: { nameA: '사용자 A', nameB: '사용자 B', updatedAt: nowStr() },
+      goals: [
+        {
+          id: uid('g'),
+          title: '이번 달 주 3회 함께 운동하기',
+          owner: 'both',
+          cat: '건강·운동',
+          start: t,
+          due: addDays(t, 20),
+          progress: 35,
+          status: 'active',
+          note: '가볍게 걷기나 러닝 30분 이상',
+          subtasks: [
+            { id: uid('st'), title: '운동 코스 정하기', due: addDays(t, 2), done: true },
+            { id: uid('st'), title: '첫 주 3회 인증', due: addDays(t, 7), done: false }
+          ]
+        },
+        {
+          id: uid('g'),
+          title: '독서 1권 완독 & 후기 공유',
+          owner: 'A',
+          cat: '자기계발',
+          start: t,
+          due: addDays(t, 14),
+          progress: 50,
+          status: 'active',
+          note: '하루 20페이지씩 읽기',
+          subtasks: [
+            { id: uid('st'), title: '절반까지 읽기', due: addDays(t, 6), done: true },
+            { id: uid('st'), title: '핵심 문장 3개 공유', due: addDays(t, 14), done: false }
+          ]
+        },
+        {
+          id: uid('g'),
+          title: '다음 달 여행 일정·예산 초안',
+          owner: 'B',
+          cat: '여행·취미',
+          start: addDays(t, 1),
+          due: addDays(t, 10),
+          progress: 20,
+          status: 'active',
+          note: '숙소 후보 3곳 비교',
+          subtasks: [
+            { id: uid('st'), title: '숙소 후보 정리', due: addDays(t, 5), done: false }
+          ]
+        }
+      ],
+      events: [
+        { id: uid('e'), title: '주간 목표 체크인', date: addDays(t, 3), time: '20:00', owner: 'both', done: false }
+      ],
+      logs: [
+        { ts: nowStr(), user: '시스템', action: '초기화', detail: '예시 목표와 일정을 준비했어요' }
+      ]
+    };
+  }
+
+  let cfg = { apiUrl: '', pin: '', activeUser: 'A' };
+  let state = makeDemoData();
+  let ui = {
+    tab: 'home',
+    goalOwner: 'all',
+    goalStatus: 'active',
+    calOwner: 'all',
+    calYear: new Date().getFullYear(),
+    calMonth: new Date().getMonth(),
+    selDate: todayStr(),
+    editingGoalId: null,
+    onlineUsers: [],
+    syncStatus: 'local', // local | ok | busy | err
+    pollTimer: null,
+    pushing: false
+  };
+
+  function loadLocal() {
+    try {
+      const rawCfg = localStorage.getItem(LS_CFG);
+      if (rawCfg) cfg = { ...cfg, ...JSON.parse(rawCfg) };
+    } catch (_) {}
+
+    // URL 파라미터(?api=...&pin=...)로 초대 링크 자동 연동
+    try {
+      const qp = new URLSearchParams(location.search);
+      const apiParam = qp.get('api');
+      const pinParam = qp.get('pin');
+      if (apiParam && /^https:\/\/script\.google\.com\//.test(apiParam)) {
+        cfg.apiUrl = apiParam;
+        if (pinParam !== null) cfg.pin = pinParam;
+        saveCfgLocal();
+        toast('초대 링크로 클라우드 연동이 자동 설정되었어요!');
+        history.replaceState({}, '', location.pathname);
+      }
+    } catch (_) {}
+
+    try {
+      const raw = localStorage.getItem(LS_DATA);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.goals)) state = normalizeState(parsed);
+      }
+    } catch (_) {}
+  }
+
+  function normalizeState(d) {
+    return {
+      meta: {
+        nameA: (d.meta && d.meta.nameA) || '사용자 A',
+        nameB: (d.meta && d.meta.nameB) || '사용자 B',
+        updatedAt: (d.meta && d.meta.updatedAt) || nowStr()
+      },
+      goals: Array.isArray(d.goals) ? d.goals.map(g => ({
+        ...g,
+        subtasks: Array.isArray(g.subtasks) ? g.subtasks : [],
+        progress: Math.max(0, Math.min(100, Number(g.progress) || 0)),
+        status: g.status === 'done' ? 'done' : 'active'
+      })) : [],
+      events: Array.isArray(d.events) ? d.events : [],
+      logs: Array.isArray(d.logs) ? d.logs.slice(0, 40) : []
+    };
+  }
+
+  function saveCfgLocal() { localStorage.setItem(LS_CFG, JSON.stringify(cfg)); }
+  function saveDataLocal() { localStorage.setItem(LS_DATA, JSON.stringify(state)); }
+
+  function ownerName(owner) {
+    if (owner === 'A') return state.meta.nameA;
+    if (owner === 'B') return state.meta.nameB;
+    return '공동';
+  }
+  function activeUserName() { return ownerName(cfg.activeUser); }
+
+  function toast(msg, isErr = false) {
+    const stack = document.getElementById('toast-stack');
+    const el = document.createElement('div');
+    el.className = 'toast' + (isErr ? ' err' : '');
+    el.textContent = msg;
+    stack.appendChild(el);
+    setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .2s'; setTimeout(() => el.remove(), 220); }, 2800);
+  }
+
+  function addLog(action, detail) {
+    state.meta.updatedAt = nowStr();
+    state.logs.unshift({ ts: state.meta.updatedAt, user: activeUserName(), action, detail: String(detail || '').slice(0, 80) });
+    if (state.logs.length > 40) state.logs.length = 40;
+  }
+
+  async function commit(action, detail) {
+    addLog(action, detail);
+    saveDataLocal();
+    renderAll();
+    if (cfg.apiUrl) await pushCloud(action, detail);
+  }
+
+  function setSyncPill(status, text) {
+    ui.syncStatus = status;
+    const pill = document.getElementById('syncPill');
+    pill.className = 'sync-pill ' + (status === 'local' ? '' : status);
+    document.getElementById('syncText').textContent = text;
+    const badge = document.getElementById('cloudStatusBadge');
+    if (badge) {
+      badge.textContent = text;
+      badge.className = 'badge ' + (status === 'ok' ? 'both' : status === 'err' ? 'danger' : status === 'busy' ? 'a' : 'gray');
+    }
+  }
+
+  async function pullCloud(silent = false) {
+    if (!cfg.apiUrl) {
+      setSyncPill('local', '로컬 저장 모드');
+      return;
+    }
+    if (ui.pushing) return;
+    if (!silent) setSyncPill('busy', '동기화 중...');
+    try {
+      const url = new URL(cfg.apiUrl);
+      url.searchParams.set('user', activeUserName());
+      if (cfg.pin) url.searchParams.set('pin', cfg.pin);
+      url.searchParams.set('_t', Date.now());
+      const res = await fetch(url.toString(), { method: 'GET', cache: 'no-store' });
+      const data = await res.json();
+      if (!data.ok) {
+        setSyncPill('err', data.pinRequired ? 'PIN 확인 필요' : '연동 오류');
+        if (!silent) toast(data.pinRequired ? '방 PIN 번호가 맞지 않아요.' : '클라우드 불러오기 실패', true);
+        return;
+      }
+      ui.onlineUsers = Array.isArray(data.onlineUsers) ? data.onlineUsers : [];
+      if (data.state && data.state.planner) {
+        state = normalizeState(data.state.planner);
+        if (Array.isArray(data.logs) && data.logs.length) state.logs = data.logs;
+        saveDataLocal();
+      } else if (!silent) {
+        // 첫 연결 시 현재 로컬 상태를 클라우드로 초기 업로드
+        await pushCloud('초기 연결', '플래너 데이터 업로드');
+      }
+      setSyncPill('ok', '클라우드 실시간');
+      renderAll();
+    } catch (e) {
+      setSyncPill('err', '연결 실패');
+      if (!silent) toast('클라우드 연결에 실패했어요. URL과 배포 권한을 확인해 주세요.', true);
+    }
+  }
+
+  async function pushCloud(action, detail) {
+    if (!cfg.apiUrl) return;
+    ui.pushing = true;
+    setSyncPill('busy', '저장 중...');
+    try {
+      const res = await fetch(cfg.apiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          pin: cfg.pin || '',
+          user: activeUserName(),
+          action: action || '업데이트',
+          detail: detail || '',
+          data: state
+        })
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        setSyncPill('err', data.pinRequired ? 'PIN 확인 필요' : '저장 실패');
+        toast(data.pinRequired ? 'PIN 번호를 확인해 주세요.' : '클라우드 저장 실패: ' + (data.error || ''), true);
+      } else {
+        ui.onlineUsers = Array.isArray(data.onlineUsers) ? data.onlineUsers : ui.onlineUsers;
+        if (data.updatedAt) state.meta.updatedAt = data.updatedAt;
+        if (Array.isArray(data.logs) && data.logs.length) state.logs = data.logs;
+        saveDataLocal();
+        setSyncPill('ok', '클라우드 실시간');
+        renderSidebarMeta();
+        renderLogs();
+      }
+    } catch (e) {
+      setSyncPill('err', '오프라인 저장됨');
+      toast('임시로 이 기기에 저장되었어요. 잠시 후 다시 동기화해 주세요.', true);
+    } finally {
+      ui.pushing = false;
+    }
+  }
+
+  function startPolling() {
+    if (ui.pollTimer) clearInterval(ui.pollTimer);
+    if (!cfg.apiUrl) return;
+    ui.pollTimer = setInterval(() => {
+      if (document.visibilityState === 'visible') pullCloud(true);
+    }, POLL_MS);
+  }
+
+  // ===== Navigation & User =====
+  window.switchTab = (tab) => {
+    ui.tab = tab;
+    ['home', 'goals', 'calendar', 'settings'].forEach(t => {
+      document.getElementById('tab-' + t).classList.toggle('active', t === tab);
+      document.getElementById('nav-' + t).classList.toggle('active', t === tab);
+    });
+    if (tab === 'settings') syncSettingsInputs();
+    renderAll();
+  };
+
+  window.setActiveUser = (u) => {
+    cfg.activeUser = u;
+    saveCfgLocal();
+    renderHeader();
+    toast(`${activeUserName()}(으)로 전환했어요.`);
+  };
+
+  window.manualSync = async () => {
+    if (!cfg.apiUrl) {
+      toast('설정 · 연동 탭에서 구글 시트 URL을 연결해 주세요.');
+      return;
+    }
+    await pullCloud(false);
+  };
+
+  // ===== Calendar Data Collector (목표 ↔ 캘린더 자동 연동 핵심!) =====
+  function getCalendarItems() {
+    const items = [];
+    for (const g of state.goals) {
+      if (g.start && g.start !== g.due) {
+        items.push({
+          date: g.start, kind: 'start', owner: g.owner, done: g.status === 'done',
+          label: `🚩 ${g.title}`, sub: `${ownerName(g.owner)} · 목표 시작`,
+          goalId: g.id
+        });
+      }
+      if (g.due) {
+        items.push({
+          date: g.due, kind: 'due', owner: g.owner, done: g.status === 'done',
+          label: `🎯 ${g.title}`, sub: `${ownerName(g.owner)} · 마감 (${g.progress}%)`,
+          goalId: g.id
+        });
+      }
+      for (const st of (g.subtasks || [])) {
+        if (st.due) {
+          items.push({
+            date: st.due, kind: 'subtask', owner: g.owner, done: Boolean(st.done),
+            label: `☑ ${st.title}`, sub: `${ownerName(g.owner)} · ${g.title}`,
+            goalId: g.id, subtaskId: st.id
+          });
+        }
+      }
+    }
+    for (const ev of state.events) {
+      if (ev.date) {
+        items.push({
+          date: ev.date, kind: 'event', owner: ev.owner, done: Boolean(ev.done),
+          label: `${ev.time ? ev.time + ' ' : '📅 '}${ev.title}`,
+          sub: `${ownerName(ev.owner)} · 일정`,
+          eventId: ev.id
+        });
+      }
+    }
+    return items;
+  }
+
+  // ===== Render Header & Sidebar =====
+  function renderHeader() {
+    const bA = document.getElementById('btnUserA');
+    const bB = document.getElementById('btnUserB');
+    bA.textContent = state.meta.nameA;
+    bB.textContent = state.meta.nameB;
+    bA.className = cfg.activeUser === 'A' ? 'active-a' : '';
+    bB.className = cfg.activeUser === 'B' ? 'active-b' : '';
+  }
+
+  function renderSidebarMeta() {
+    const activeGoals = state.goals.filter(g => g.status !== 'done').length;
+    document.getElementById('cntGoals').textContent = activeGoals;
+    document.getElementById('cntEvents').textContent = getCalendarItems().length;
+    document.getElementById('onlineUsersTxt').textContent = ui.onlineUsers.length ? ui.onlineUsers.join(', ') : activeUserName();
+    document.getElementById('lastUpdatedTxt').textContent = state.meta.updatedAt || '-';
+    document.getElementById('localBanner').style.display = cfg.apiUrl ? 'none' : 'block';
+  }
+
+  // ===== Render Home =====
+  function renderHome() {
+    const goals = state.goals;
+    const total = goals.length;
+    const done = goals.filter(g => g.status === 'done').length;
+    const active = total - done;
+    const avg = total ? Math.round(goals.reduce((s, g) => s + (g.status === 'done' ? 100 : g.progress), 0) / total) : 0;
+    const calItems = getCalendarItems();
+    const t = todayStr();
+    const weekEnd = addDays(t, 7);
+    const weekCount = calItems.filter(it => !it.done && it.date >= t && it.date <= weekEnd).length;
+
+    document.getElementById('homeKpis').innerHTML = `
+      <button class="kpi-card" onclick="switchTab('goals')">
+        <div class="kpi-lbl">전체 목표 달성률</div>
+        <div class="kpi-val" style="color:var(--primary)">${avg}%</div>
+        <div class="pbar-bg" style="margin-top:6px;"><div class="pbar-fill" style="width:${avg}%"></div></div>
+      </button>
+      <button class="kpi-card" onclick="switchTab('goals'); uiSetGoalStatus('active')">
+        <div class="kpi-lbl">진행 중인 목표</div>
+        <div class="kpi-val">${active}개</div>
+        <div class="kpi-sub">전체 ${total}개 중</div>
+      </button>
+      <button class="kpi-card" onclick="switchTab('calendar'); goToday()">
+        <div class="kpi-lbl">앞으로 7일 마감·일정</div>
+        <div class="kpi-val" style="color:var(--warn)">${weekCount}건</div>
+        <div class="kpi-sub">캘린더 자동 집계</div>
+      </button>
+      <button class="kpi-card" onclick="switchTab('goals'); uiSetGoalStatus('done')">
+        <div class="kpi-lbl">완료된 목표</div>
+        <div class="kpi-val" style="color:var(--both)">${done}개</div>
+        <div class="kpi-sub">함께 달성했어요 🎉</div>
+      </button>
+    `;
+
+    document.getElementById('homeTodayBadge').textContent = t;
+
+    const ownerGroups = [
+      { key: 'both', label: '공동 목표', cls: 'both' },
+      { key: 'A', label: state.meta.nameA, cls: 'a' },
+      { key: 'B', label: state.meta.nameB, cls: 'b' }
+    ];
+    document.getElementById('ownerBars').innerHTML = ownerGroups.map(og => {
+      const gs = goals.filter(g => g.owner === og.key);
+      const p = gs.length ? Math.round(gs.reduce((s, g) => s + (g.status === 'done' ? 100 : g.progress), 0) / gs.length) : 0;
+      const doneCnt = gs.filter(g => g.status === 'done').length;
+      return `
+        <div>
+          <div style="display:flex; justify-content:space-between; font-size:12.5px; margin-bottom:4px;">
+            <span style="font-weight:600;">${esc(og.label)} <span style="color:var(--muted); font-weight:400;">(${doneCnt}/${gs.length})</span></span>
+            <strong style="font-variant-numeric:tabular-nums;">${p}%</strong>
+          </div>
+          <div class="pbar-bg"><div class="pbar-fill ${og.cls}" style="width:${p}%"></div></div>
+        </div>
+      `;
+    }).join('');
+
+    const upcoming = goals
+      .filter(g => g.status !== 'done' && g.due)
+      .sort((a, b) => a.due.localeCompare(b.due))
+      .slice(0, 5);
+    document.getElementById('upcomingList').innerHTML = upcoming.length
+      ? upcoming.map(g => {
+          const dd = diffDays(g.due);
+          const dCls = dd < 0 ? 'danger' : dd <= 3 ? 'warn' : 'gray';
+          return `<div class="list-row" style="cursor:pointer;" onclick="jumpToDate('${g.due}')">
+            <div style="min-width:0;">
+              <div style="font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(g.title)}</div>
+              <div style="font-size:11px; color:var(--muted);">${esc(ownerName(g.owner))} · ${g.due} · ${g.progress}%</div>
+            </div>
+            <span class="badge ${dCls}">${ddayLabel(g.due)}</span>
+          </div>`;
+        }).join('')
+      : `<div class="empty-state">마감일이 지정된 진행 중 목표가 없어요.</div>`;
+
+    const todays = calItems.filter(it => it.date === t);
+    document.getElementById('todayItems').innerHTML = todays.length
+      ? todays.map(it => `<div class="list-row" style="cursor:pointer;" onclick="jumpToDate('${t}')">
+          <div style="min-width:0;">
+            <div style="font-weight:600; ${it.done ? 'text-decoration:line-through; color:var(--muted);' : ''}">${esc(it.label)}</div>
+            <div style="font-size:11px; color:var(--muted);">${esc(it.sub)}</div>
+          </div>
+          <span class="badge ${it.owner === 'A' ? 'a' : it.owner === 'B' ? 'b' : 'both'}">${esc(ownerName(it.owner))}</span>
+        </div>`).join('')
+      : `<div class="empty-state">오늘 예정된 마감·일정이 없어요. 편안한 하루 보내세요!</div>`;
+
+    renderLogs();
+  }
+
+  function renderLogs() {
+    const el = document.getElementById('recentLogs');
+    if (!el) return;
+    document.getElementById('logCountBadge').textContent = state.logs.length + '건';
+    el.innerHTML = state.logs.length
+      ? state.logs.slice(0, 6).map(l => `<div class="list-row">
+          <div style="min-width:0;">
+            <span style="font-weight:700;">${esc(l.user)}</span>
+            <span class="badge gray" style="margin:0 4px;">${esc(l.action)}</span>
+            <span style="color:var(--muted);">${esc(l.detail)}</span>
+          </div>
+          <span style="font-size:11px; color:var(--muted); white-space:nowrap;">${esc(String(l.ts || '').slice(5, 16))}</span>
+        </div>`).join('')
+      : `<div class="empty-state">아직 변경 기록이 없어요.</div>`;
+  }
+
+  // ===== Render Goals =====
+  function renderGoals() {
+    const ownerOpts = [
+      { k: 'all', l: '전체' },
+      { k: 'both', l: '공동' },
+      { k: 'A', l: state.meta.nameA },
+      { k: 'B', l: state.meta.nameB }
+    ];
+    document.getElementById('goalOwnerFilters').innerHTML = ownerOpts.map(o =>
+      `<button class="pill-btn ${ui.goalOwner === o.k ? 'active' : ''}" onclick="setGoalOwner('${o.k}')">${esc(o.l)}</button>`
+    ).join('');
+
+    const statusOpts = [
+      { k: 'active', l: '진행 중' },
+      { k: 'done', l: '완료' },
+      { k: 'all', l: '전체 보기' }
+    ];
+    document.getElementById('goalStatusFilters').innerHTML = statusOpts.map(o =>
+      `<button class="pill-btn ${ui.goalStatus === o.k ? 'active' : ''}" onclick="uiSetGoalStatus('${o.k}')">${esc(o.l)}</button>`
+    ).join('');
+
+    // Form owner options refresh
+    const gOwner = document.getElementById('gOwner');
+    gOwner.options[1].textContent = state.meta.nameA;
+    gOwner.options[2].textContent = state.meta.nameB;
+
+    let list = state.goals.slice();
+    if (ui.goalOwner !== 'all') list = list.filter(g => g.owner === ui.goalOwner);
+    if (ui.goalStatus !== 'all') list = list.filter(g => g.status === ui.goalStatus);
+    list.sort((a, b) => (a.due || '9999-99-99').localeCompare(b.due || '9999-99-99'));
+
+    const wrap = document.getElementById('goalsList');
+    if (!list.length) {
+      wrap.innerHTML = `<div class="empty-state">조건에 맞는 목표가 없어요. <strong>＋ 새 목표 등록</strong>으로 첫 목표를 추가해 보세요!</div>`;
+      return;
+    }
+
+    wrap.innerHTML = list.map(g => {
+      const oCls = g.owner === 'A' ? 'a' : g.owner === 'B' ? 'b' : 'both';
+      const dd = g.due && g.status !== 'done' ? diffDays(g.due) : null;
+      const dBadge = dd !== null ? `<span class="badge ${dd < 0 ? 'danger' : dd <= 3 ? 'warn' : 'gray'}">${ddayLabel(g.due)}</span>` : '';
+      const subHtml = (g.subtasks || []).map(st => `
+        <div class="st-row ${st.done ? 'done' : ''}">
+          <input type="checkbox" ${st.done ? 'checked' : ''} onchange="toggleSubtask('${g.id}','${st.id}')" />
+          <span class="st-text">${esc(st.title)}</span>
+          ${st.due ? `<span class="badge gray" style="cursor:pointer;" onclick="jumpToDate('${st.due}')">📅 ${st.due.slice(5)}</span>` : ''}
+          <button class="btn xs danger" onclick="deleteSubtask('${g.id}','${st.id}')" title="삭제">✕</button>
+        </div>
+      `).join('');
+
+      return `
+        <div class="goal-card ${g.status === 'done' ? 'done' : ''}">
+          <div class="goal-top">
+            <div style="min-width:0;">
+              <h3 class="goal-title">${esc(g.title)}</h3>
+              <div class="goal-meta" style="margin-top:4px;">
+                <span class="badge ${oCls}">${esc(ownerName(g.owner))}</span>
+                <span class="badge gray">${esc(g.cat || '기타')}</span>
+                ${g.start || g.due ? `<span>${g.start || '?'} ~ ${g.due || '?'}</span>` : ''}
+                ${dBadge}
+              </div>
+            </div>
+            <div class="pill-row">
+              <button class="btn xs" onclick="toggleGoalDone('${g.id}')">${g.status === 'done' ? '되돌리기' : '✓ 완료'}</button>
+              <button class="btn xs" onclick="editGoal('${g.id}')">수정</button>
+              <button class="btn xs danger" onclick="deleteGoal('${g.id}')">삭제</button>
+            </div>
+          </div>
+          ${g.note ? `<div style="font-size:12px; color:var(--muted);">${esc(g.note)}</div>` : ''}
+          <div class="goal-prog-row">
+            <input type="range" min="0" max="100" step="5" value="${g.progress}"
+              oninput="document.getElementById('pct_${g.id}').textContent=this.value+'%'"
+              onchange="setGoalProgress('${g.id}', this.value)" />
+            <span class="goal-pct" id="pct_${g.id}">${g.progress}%</span>
+          </div>
+          <div class="subtasks">
+            ${subHtml}
+            <div class="st-add">
+              <input id="st_txt_${g.id}" type="text" placeholder="하위 할 일 추가 (Enter)" onkeydown="if(event.key==='Enter') addSubtask('${g.id}')" />
+              <input id="st_due_${g.id}" type="date" title="할 일 날짜 (캘린더 자동 반영)" />
+              <button class="btn sm" onclick="addSubtask('${g.id}')">추가</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  window.setGoalOwner = (o) => { ui.goalOwner = o; renderGoals(); };
+  window.uiSetGoalStatus = (s) => { ui.goalStatus = s; renderGoals(); };
+
+  window.toggleGoalForm = () => {
+    const card = document.getElementById('goalFormCard');
+    if (card.style.display === 'none') openGoalForm();
+    else closeGoalForm();
+  };
+  window.openGoalForm = (prefillDue = '') => {
+    ui.editingGoalId = null;
+    document.getElementById('goalFormTitle').textContent = '새 목표 등록 (캘린더 자동 반영)';
+    document.getElementById('gTitle').value = '';
+    document.getElementById('gOwner').value = 'both';
+    document.getElementById('gCat').value = '건강·운동';
+    document.getElementById('gStart').value = todayStr();
+    document.getElementById('gDue').value = prefillDue || addDays(todayStr(), 14);
+    document.getElementById('gProgress').value = 0;
+    document.getElementById('gStatus').value = 'active';
+    document.getElementById('gNote').value = '';
+    document.getElementById('goalFormCard').style.display = 'block';
+    document.getElementById('gTitle').focus();
+  };
+  window.closeGoalForm = () => {
+    document.getElementById('goalFormCard').style.display = 'none';
+    ui.editingGoalId = null;
+  };
+  window.editGoal = (id) => {
+    const g = state.goals.find(x => x.id === id);
+    if (!g) return;
+    ui.editingGoalId = id;
+    document.getElementById('goalFormTitle').textContent = '목표 수정';
+    document.getElementById('gTitle').value = g.title;
+    document.getElementById('gOwner').value = g.owner;
+    document.getElementById('gCat').value = g.cat || '기타';
+    document.getElementById('gStart').value = g.start || '';
+    document.getElementById('gDue').value = g.due || '';
+    document.getElementById('gProgress').value = g.progress || 0;
+    document.getElementById('gStatus').value = g.status || 'active';
+    document.getElementById('gNote').value = g.note || '';
+    document.getElementById('goalFormCard').style.display = 'block';
+    document.getElementById('goalFormCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+
+  window.saveGoal = async () => {
+    const title = document.getElementById('gTitle').value.trim();
+    if (!title) { toast('목표 제목을 입력해 주세요.', true); return; }
+    const payload = {
+      title,
+      owner: document.getElementById('gOwner').value,
+      cat: document.getElementById('gCat').value,
+      start: document.getElementById('gStart').value,
+      due: document.getElementById('gDue').value,
+      progress: Math.max(0, Math.min(100, Number(document.getElementById('gProgress').value) || 0)),
+      status: document.getElementById('gStatus').value,
+      note: document.getElementById('gNote').value.trim()
+    };
+    if (payload.status === 'done') payload.progress = 100;
+    if (ui.editingGoalId) {
+      const idx = state.goals.findIndex(x => x.id === ui.editingGoalId);
+      if (idx >= 0) state.goals[idx] = { ...state.goals[idx], ...payload };
+      closeGoalForm();
+      await commit('목표 수정', title);
+      toast('목표와 캘린더를 업데이트했어요.');
+    } else {
+      state.goals.unshift({ id: uid('g'), ...payload, subtasks: [] });
+      closeGoalForm();
+      ui.goalStatus = payload.status;
+      await commit('목표 추가', title);
+      toast('새 목표가 캘린더에 자동 반영되었어요!');
+    }
+  };
+
+  window.deleteGoal = async (id) => {
+    const g = state.goals.find(x => x.id === id);
+    if (!g || !confirm(`"${g.title}" 목표를 삭제할까요?`)) return;
+    state.goals = state.goals.filter(x => x.id !== id);
+    await commit('목표 삭제', g.title);
+    toast('목표를 삭제했어요.');
+  };
+
+  window.toggleGoalDone = async (id) => {
+    const g = state.goals.find(x => x.id === id);
+    if (!g) return;
+    g.status = g.status === 'done' ? 'active' : 'done';
+    if (g.status === 'done') g.progress = 100;
+    await commit(g.status === 'done' ? '목표 완료' : '목표 재개', g.title);
+  };
+
+  window.setGoalProgress = async (id, val) => {
+    const g = state.goals.find(x => x.id === id);
+    if (!g) return;
+    g.progress = Math.max(0, Math.min(100, Number(val) || 0));
+    if (g.progress === 100) g.status = 'done';
+    else if (g.status === 'done') g.status = 'active';
+    await commit('진행률 변경', `${g.title} (${g.progress}%)`);
+  };
+
+  window.addSubtask = async (goalId) => {
+    const g = state.goals.find(x => x.id === goalId);
+    if (!g) return;
+    const tEl = document.getElementById('st_txt_' + goalId);
+    const dEl = document.getElementById('st_due_' + goalId);
+    const title = tEl.value.trim();
+    if (!title) return;
+    g.subtasks.push({ id: uid('st'), title, due: dEl.value || '', done: false });
+    tEl.value = ''; dEl.value = '';
+    recalcProgressFromSubtasks(g);
+    await commit('할 일 추가', `${g.title} > ${title}`);
+  };
+
+  window.toggleSubtask = async (goalId, stId) => {
+    const g = state.goals.find(x => x.id === goalId);
+    if (!g) return;
+    const st = g.subtasks.find(x => x.id === stId);
+    if (!st) return;
+    st.done = !st.done;
+    recalcProgressFromSubtasks(g);
+    await commit(st.done ? '할 일 완료' : '할 일 취소', st.title);
+  };
+
+  window.deleteSubtask = async (goalId, stId) => {
+    const g = state.goals.find(x => x.id === goalId);
+    if (!g) return;
+    g.subtasks = g.subtasks.filter(x => x.id !== stId);
+    await commit('할 일 삭제', g.title);
+  };
+
+  function recalcProgressFromSubtasks(g) {
+    if (!g.subtasks.length) return;
+    const doneCnt = g.subtasks.filter(s => s.done).length;
+    g.progress = Math.round((doneCnt / g.subtasks.length) * 100);
+    if (g.progress === 100) g.status = 'done';
+    else if (g.status === 'done') g.status = 'active';
+  }
+
+  // ===== Render Calendar =====
+  function renderCalendar() {
+    document.getElementById('legendA').textContent = state.meta.nameA;
+    document.getElementById('legendB').textContent = state.meta.nameB;
+
+    const evOwner = document.getElementById('evOwner');
+    evOwner.options[1].textContent = state.meta.nameA;
+    evOwner.options[2].textContent = state.meta.nameB;
+
+    const filterOpts = [
+      { k: 'all', l: '전체' },
+      { k: 'both', l: '공동' },
+      { k: 'A', l: state.meta.nameA },
+      { k: 'B', l: state.meta.nameB }
+    ];
+    document.getElementById('calOwnerFilters').innerHTML = filterOpts.map(o =>
+      `<button class="pill-btn ${ui.calOwner === o.k ? 'active' : ''}" onclick="setCalOwner('${o.k}')">${esc(o.l)}</button>`
+    ).join('');
+
+    const y = ui.calYear, m = ui.calMonth;
+    document.getElementById('calMonthTitle').textContent = `${y}년 ${m + 1}월`;
+    const dows = ['일', '월', '화', '수', '목', '금', '토'];
+    document.getElementById('calHead').innerHTML = dows.map((d, i) =>
+      `<div class="cal-head ${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${d}</div>`
+    ).join('');
+
+    let allItems = getCalendarItems();
+    if (ui.calOwner !== 'all') allItems = allItems.filter(it => it.owner === ui.calOwner);
+    const byDate = {};
+    for (const it of allItems) {
+      if (!byDate[it.date]) byDate[it.date] = [];
+      byDate[it.date].push(it);
+    }
+
+    const firstDay = new Date(y, m, 1).getDay();
+    const startDt = new Date(y, m, 1 - firstDay);
+    const t = todayStr();
+    let html = '';
+    for (let i = 0; i < 42; i++) {
+      const dt = new Date(startDt.getFullYear(), startDt.getMonth(), startDt.getDate() + i);
+      const ds = `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+      const isOther = dt.getMonth() !== m;
+      const dow = dt.getDay();
+      const dayItems = byDate[ds] || [];
+      const chips = dayItems.slice(0, 3).map(it => {
+        const cls = it.owner === 'A' ? 'a' : it.owner === 'B' ? 'b' : 'both';
+        return `<div class="cal-chip ${cls} ${it.done ? 'done' : ''}" title="${esc(it.label)} (${esc(it.sub)})">${esc(it.label)}</div>`;
+      }).join('');
+      const more = dayItems.length > 3 ? `<div class="cal-more">+${dayItems.length - 3}건</div>` : '';
+      html += `<div class="cal-cell ${isOther ? 'other' : ''} ${ds === t ? 'today' : ''} ${ds === ui.selDate ? 'selected' : ''}" onclick="selectDate('${ds}')">
+        <div class="cal-num ${dow === 0 ? 'sun' : dow === 6 ? 'sat' : ''}">${dt.getDate()}</div>
+        ${chips}${more}
+      </div>`;
+    }
+    document.getElementById('calBody').innerHTML = html;
+
+    // Selected Date Panel
+    const selItems = byDate[ui.selDate] || [];
+    document.getElementById('selDateTitle').textContent = `${ui.selDate} 상세`;
+    document.getElementById('selDateCnt').textContent = `${selItems.length}건`;
+    document.getElementById('selDateList').innerHTML = selItems.length
+      ? selItems.map(it => {
+          const oCls = it.owner === 'A' ? 'a' : it.owner === 'B' ? 'b' : 'both';
+          let actions = '';
+          if (it.kind === 'event') {
+            actions = `
+              <button class="btn xs" onclick="toggleEventDone('${it.eventId}')">${it.done ? '되돌리기' : '✓'}</button>
+              <button class="btn xs danger" onclick="deleteEvent('${it.eventId}')">✕</button>
+            `;
+          } else if (it.kind === 'subtask') {
+            actions = `<button class="btn xs" onclick="toggleSubtask('${it.goalId}','${it.subtaskId}')">${it.done ? '되돌리기' : '✓'}</button>`;
+          } else {
+            actions = `<button class="btn xs" onclick="switchTab('goals'); editGoal('${it.goalId}')">수정</button>`;
+          }
+          return `<div class="day-item ${it.done ? 'done' : ''}">
+            <div style="min-width:0;">
+              <div class="day-item-title">${esc(it.label)}</div>
+              <div class="day-item-sub"><span class="badge ${oCls}">${esc(ownerName(it.owner))}</span> ${esc(it.sub)}</div>
+            </div>
+            <div style="display:flex; gap:4px; flex-shrink:0;">${actions}</div>
+          </div>`;
+        }).join('')
+      : `<div class="empty-state" style="padding:16px 10px;">이 날짜에 등록된 항목이 없어요.</div>`;
+  }
+
+  window.setCalOwner = (o) => { ui.calOwner = o; renderCalendar(); };
+  window.shiftMonth = (delta) => {
+    const dt = new Date(ui.calYear, ui.calMonth + delta, 1);
+    ui.calYear = dt.getFullYear();
+    ui.calMonth = dt.getMonth();
+    renderCalendar();
+  };
+  window.goToday = () => {
+    const d = new Date();
+    ui.calYear = d.getFullYear();
+    ui.calMonth = d.getMonth();
+    ui.selDate = todayStr();
+    renderCalendar();
+  };
+  window.selectDate = (ds) => { ui.selDate = ds; renderCalendar(); };
+  window.jumpToDate = (ds) => {
+    const [y, m] = ds.split('-').map(Number);
+    ui.calYear = y; ui.calMonth = m - 1; ui.selDate = ds;
+    switchTab('calendar');
+  };
+
+  window.addQuickEvent = async () => {
+    const title = document.getElementById('evTitle').value.trim();
+    if (!title) { toast('일정 내용을 입력해 주세요.', true); return; }
+    const owner = document.getElementById('evOwner').value;
+    const time = document.getElementById('evTime').value;
+    state.events.push({ id: uid('e'), title, date: ui.selDate, time, owner, done: false });
+    document.getElementById('evTitle').value = '';
+    document.getElementById('evTime').value = '';
+    await commit('일정 등록', `${ui.selDate} ${title}`);
+    toast('일정이 등록되었어요.');
+  };
+  window.toggleEventDone = async (id) => {
+    const ev = state.events.find(x => x.id === id);
+    if (!ev) return;
+    ev.done = !ev.done;
+    await commit(ev.done ? '일정 완료' : '일정 재개', ev.title);
+  };
+  window.deleteEvent = async (id) => {
+    const ev = state.events.find(x => x.id === id);
+    if (!ev) return;
+    state.events = state.events.filter(x => x.id !== id);
+    await commit('일정 삭제', ev.title);
+  };
+  window.quickGoalFromDate = () => {
+    switchTab('goals');
+    openGoalForm(ui.selDate);
+  };
+
+  // ===== Settings & Cloud Sync =====
+  function syncSettingsInputs() {
+    document.getElementById('setNameA').value = state.meta.nameA;
+    document.getElementById('setNameB').value = state.meta.nameB;
+    document.getElementById('setApiUrl').value = cfg.apiUrl || '';
+    document.getElementById('setPin').value = cfg.pin || '';
+    document.getElementById('gsPreview').textContent = GS_CODE_TEXT;
+  }
+
+  window.saveNames = async () => {
+    const a = document.getElementById('setNameA').value.trim() || '사용자 A';
+    const b = document.getElementById('setNameB').value.trim() || '사용자 B';
+    state.meta.nameA = a;
+    state.meta.nameB = b;
+    await commit('이름 변경', `${a} / ${b}`);
+    toast('사용자 이름을 저장했어요.');
+  };
+
+  window.saveCloudConfig = async () => {
+    const url = document.getElementById('setApiUrl').value.trim();
+    const pin = document.getElementById('setPin').value.trim();
+    if (!url || !/^https:\/\/script\.google\.com\//.test(url)) {
+      toast('올바른 Google Apps Script 웹 앱 URL을 입력해 주세요.', true);
+      return;
+    }
+    cfg.apiUrl = url;
+    cfg.pin = pin;
+    saveCfgLocal();
+    startPolling();
+    await pullCloud(false);
+  };
+
+  window.disconnectCloud = () => {
+    if (!confirm('클라우드 연동을 해제할까요? (이 기기에 저장된 데이터는 유지돼요)')) return;
+    cfg.apiUrl = '';
+    cfg.pin = '';
+    saveCfgLocal();
+    if (ui.pollTimer) clearInterval(ui.pollTimer);
+    setSyncPill('local', '로컬 저장 모드');
+    renderSidebarMeta();
+    toast('연동을 해제했어요.');
+  };
+
+  window.copyInviteLink = () => {
+    if (!cfg.apiUrl) { toast('먼저 구글 시트 웹 앱 URL을 연결해 주세요.', true); return; }
+    const u = new URL(location.href);
+    u.searchParams.set('api', cfg.apiUrl);
+    if (cfg.pin) u.searchParams.set('pin', cfg.pin);
+    navigator.clipboard.writeText(u.toString())
+      .then(() => toast('초대 링크가 복사되었어요! 상대방에게 보내주세요.'))
+      .catch(() => prompt('아래 초대 링크를 복사해 보내주세요:', u.toString()));
+  };
+
+  window.copyGsCode = () => {
+    navigator.clipboard.writeText(GS_CODE_TEXT)
+      .then(() => toast('Code.gs 코드를 복사했어요! Apps Script에 붙여넣어 주세요.'))
+      .catch(() => toast('아래 코드 영역을 직접 선택해 복사해 주세요.', true));
+  };
+
+  window.exportJson = () => {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `duo-planner-backup-${todayStr()}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+
+  window.importJson = (ev) => {
+    const file = ev.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const parsed = JSON.parse(String(reader.result));
+        if (!Array.isArray(parsed.goals)) throw new Error('형식 오류');
+        state = normalizeState(parsed);
+        await commit('백업 복원', file.name);
+        toast('백업 파일을 불러왔어요.');
+      } catch (e) {
+        toast('올바른 백업 JSON 파일이 아니에요.', true);
+      }
+    };
+    reader.readAsText(file);
+    ev.target.value = '';
+  };
+
+  window.resetDemoData = async () => {
+    if (!confirm('현재 데이터를 예시 데이터로 초기화할까요?')) return;
+    state = makeDemoData();
+    await commit('초기화', '예시 데이터 복원');
+    toast('예시 데이터로 초기화했어요.');
+  };
+
+  const GS_CODE_TEXT = `var ROOM_PIN = ''; // PIN 잠금을 쓰려면 '1234'처럼 입력
+var CHUNK_SIZE = 40000;
+function getSheet_(n, h){var s=SpreadsheetApp.getActiveSpreadsheet(),sh=s.getSheetByName(n);if(!sh){sh=s.insertSheet(n);sh.getRange(1,1,1,h.length).setValues([h]);sh.setFrozenRows(1);}return sh;}
+function jsonOut_(o){return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);}
+function checkPin_(p){return !ROOM_PIN || String(p||'').trim()===String(ROOM_PIN).trim();}
+function trackPresence_(u){try{var c=CacheService.getScriptCache(),r=c.get('DUO_ONLINE'),m=r?JSON.parse(r):{},now=Date.now();if(u)m[String(u).slice(0,24)]=now;var a=[],cl={};for(var k in m){if(now-m[k]<120000){cl[k]=m[k];a.push(k);}}c.put('DUO_ONLINE',JSON.stringify(cl),180);return a.sort();}catch(e){return[];}}
+function readState_(){var sh=getSheet_('PLANNER_STATE',['KEY','VALUE_JSON','UPDATED_BY','UPDATED_AT']),rows=sh.getDataRange().getValues(),ch={},ua='';for(var i=1;i<rows.length;i++){var rk=String(rows[i][0]||'');if(!rk)continue;var idx=rk.indexOf('__part_');if(idx>0){var bk=rk.substring(0,idx),pn=parseInt(rk.substring(idx+7),10)||0;if(!ch[bk])ch[bk]=[];ch[bk][pn]=String(rows[i][1]||'');}else{if(!ch[rk])ch[rk]=[];ch[rk][0]=String(rows[i][1]||'');if(rows[i][3]&&String(rows[i][3])>ua)ua=String(rows[i][3]);}}var st={};for(var k in ch){try{var j=ch[k].join('');if(j)st[k]=JSON.parse(j);}catch(e){}}return{state:st,updatedAt:ua};}
+function writeKey_(k,v,u,a,d){var sh=getSheet_('PLANNER_STATE',['KEY','VALUE_JSON','UPDATED_BY','UPDATED_AT']),rows=sh.getDataRange().getValues(),ts=Utilities.formatDate(new Date(),'Asia/Seoul','yyyy-MM-dd HH:mm:ss');for(var i=rows.length-1;i>=1;i--){var rk=String(rows[i][0]||'');if(rk===k||rk.indexOf(k+'__part_')===0)sh.deleteRow(i+1);}var s=JSON.stringify(v);if(s.length<=CHUNK_SIZE){sh.appendRow([k,s,u,ts]);}else{var p=0;for(var pos=0;pos<s.length;pos+=CHUNK_SIZE){sh.appendRow([p===0?k:k+'__part_'+p,s.substring(pos,pos+CHUNK_SIZE),u,ts]);p++;}}var ls=getSheet_('PLANNER_LOG',['TS','USER','ACTION','DETAIL']);ls.appendRow([ts,u,a||'수정',String(d||'').slice(0,120)]);if(ls.getLastRow()>210)ls.deleteRows(2,ls.getLastRow()-201);return ts;}
+function readLogs_(l){var sh=getSheet_('PLANNER_LOG',['TS','USER','ACTION','DETAIL']),rows=sh.getDataRange().getValues(),o=[],st=Math.max(1,rows.length-(l||25));for(var i=rows.length-1;i>=st;i--){if(!rows[i][0])continue;o.push({ts:String(rows[i][0]),user:String(rows[i][1]||''),action:String(rows[i][2]||''),detail:String(rows[i][3]||'')});}return o;}
+function doGet(e){var p=(e&&e.parameter)?e.parameter:{};if(!checkPin_(p.pin))return jsonOut_({ok:false,error:'PIN_REQUIRED',pinRequired:true});var on=trackPresence_(String(p.user||'').trim()),r=readState_();return jsonOut_({ok:true,mode:'apps_script',pinRequired:Boolean(ROOM_PIN),updatedAt:r.updatedAt,onlineUsers:on,state:r.state,logs:readLogs_(20)});}
+function doPost(e){var lk=LockService.getScriptLock();lk.waitLock(15000);try{var b=JSON.parse((e&&e.postData&&e.postData.contents)?e.postData.contents:'{}');if(!checkPin_(b.pin))return jsonOut_({ok:false,error:'PIN_REQUIRED',pinRequired:true});var u=String(b.user||'사용자').trim(),on=trackPresence_(u),ts=writeKey_('planner',b.data,u,String(b.action||'업데이트'),String(b.detail||''));return jsonOut_({ok:true,updatedAt:ts,onlineUsers:on,logs:readLogs_(20)});}catch(err){return jsonOut_({ok:false,error:String(err)});}finally{try{lk.releaseLock();}catch(_){}}}`;
+
+  function renderAll() {
+    renderHeader();
+    renderSidebarMeta();
+    renderHome();
+    renderGoals();
+    renderCalendar();
+  }
+
+  loadLocal();
+  renderAll();
+  if (cfg.apiUrl) {
+    pullCloud(true);
+    startPolling();
+  }
+})();
+</script>
+</body>
+</html>
