@@ -474,7 +474,7 @@
       <div class="side-meta" id="sideMeta">
         <div>접속자: <strong id="onlineUsersTxt">-</strong></div>
         <div style="margin-top:4px;">최근 업데이트:<br><strong id="lastUpdatedTxt">-</strong></div>
-        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v2.9</div>
+        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v3.0</div>
       </div>
     </aside>
 
@@ -544,7 +544,7 @@
         <div class="panel-head">
           <div>
             <h1 id="todayPageTitle">오늘의 일정 &amp; 할 일</h1>
-            <p>매일 반복되는 습관 챌린지만 깔끔하게 모아 한 번에 체크해요.</p>
+            <p>오늘 해당하는 모든 반복 습관(매일·주중·주말·요일지정)을 한 번에 체크해요.</p>
           </div>
           <div class="pill-row">
             <button class="btn sm" onclick="shiftTodayDate(-1)">◀ 어제</button>
@@ -1359,6 +1359,7 @@
             items.push({
               date: ds, kind: 'subtask', owner: g.owner, done: doneDates.includes(ds),
               isDaily: st.repeat === 'daily',
+              isRepeating: true,
               label: `🔁 ${st.title}`, sub: `${ownerName(g.owner)} · ${g.title} (${stRepLbl})`,
               goalId: g.id, subtaskId: st.id, createdBy: g.createdBy || ''
             });
@@ -1380,6 +1381,7 @@
           items.push({
             date: ds, kind: 'event', owner: ev.owner, done: Boolean(ev.done),
             isDaily: ev.repeat === 'daily',
+            isRepeating: true,
             label: `🔁 ${ev.time ? ev.time + ' ' : ''}${ev.title}`,
             sub: `${ownerName(ev.owner)} · 반복(${evRepLbl})${ev.createdBy ? ` · 작성:${ownerName(ev.createdBy)}` : ''}`,
             eventId: ev.id, createdBy: ev.createdBy || ''
@@ -1413,7 +1415,7 @@
   function renderSidebarMeta() {
     const activeGoals = state.goals.filter(g => g.status !== 'done').length;
     const t = todayStr();
-    const todayCnt = getCalendarItems(t, t).filter(it => it.date === t && it.isDaily && (it.kind === 'subtask' || it.kind === 'event')).length;
+    const todayCnt = getCalendarItems(t, t).filter(it => it.date === t && it.isRepeating && (it.kind === 'subtask' || it.kind === 'event')).length;
     document.getElementById('cntToday').textContent = todayCnt;
     document.getElementById('cntGoals').textContent = activeGoals;
     document.getElementById('cntEvents').textContent = getCalendarItems().length;
@@ -1571,13 +1573,13 @@
       `<button class="pill-btn ${ui.todayOwner === o.k ? 'active' : ''}" onclick="setTodayOwner('${o.k}')">${esc(o.l)}</button>`
     ).join('');
 
-    let items = getCalendarItems(ds, ds).filter(it => it.date === ds && it.isDaily && (it.kind === 'subtask' || it.kind === 'event'));
+    let items = getCalendarItems(ds, ds).filter(it => it.date === ds && it.isRepeating && (it.kind === 'subtask' || it.kind === 'event'));
     if (ui.todayOwner !== 'all') items = items.filter(it => it.owner === ui.todayOwner);
     const doneCnt = items.filter(it => it.done).length;
     document.getElementById('todayProgressSummary').textContent = `${doneCnt} / ${items.length} 완료`;
 
     if (!items.length) {
-      wrap.innerHTML = `<div class="empty-state" style="padding:36px 16px;">오늘 체크할 매일 반복 습관이 없어요. 목표에서 <strong>매일 반복</strong> 습관을 추가해 보세요!</div>`;
+      wrap.innerHTML = `<div class="empty-state" style="padding:36px 16px;">이 요일에 체크할 반복 습관이 없어요. 목표에서 <strong>매일·주중·주말·요일지정</strong> 습관을 추가해 보세요!</div>`;
       return;
     }
 
