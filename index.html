@@ -429,7 +429,7 @@
       <div class="side-meta" id="sideMeta">
         <div>접속자: <strong id="onlineUsersTxt">-</strong></div>
         <div style="margin-top:4px;">최근 업데이트:<br><strong id="lastUpdatedTxt">-</strong></div>
-        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v2.2</div>
+        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v2.3</div>
       </div>
     </aside>
 
@@ -936,7 +936,10 @@
       },
       goals: Array.isArray(d.goals) ? d.goals.map(g => ({
         ...g,
-        subtasks: Array.isArray(g.subtasks) ? g.subtasks : [],
+        subtasks: Array.isArray(g.subtasks) ? g.subtasks.map(st => ({
+          ...st,
+          completedDates: Array.isArray(st.completedDates) ? st.completedDates : []
+        })) : [],
         history: Array.isArray(g.history) ? g.history.slice(0, 30) : [],
         progress: Math.max(0, Math.min(100, Number(g.progress) || 0)),
         status: g.status === 'done' ? 'done' : 'active'
@@ -1252,10 +1255,11 @@
       for (const st of (g.subtasks || [])) {
         const stRepLbl = repeatLabel(st.repeat, st.repeatDays);
         if (stRepLbl) {
+          const doneDates = Array.isArray(st.completedDates) ? st.completedDates : [];
           const dates = expandDates(st.due || g.start || '', g.due || '', st.repeat, st.repeatDays);
           for (const ds of dates) {
             items.push({
-              date: ds, kind: 'subtask', owner: g.owner, done: Boolean(st.done),
+              date: ds, kind: 'subtask', owner: g.owner, done: doneDates.includes(ds),
               label: `🔁 ${st.title}`, sub: `${ownerName(g.owner)} · ${g.title} (${stRepLbl})`,
               goalId: g.id, subtaskId: st.id, createdBy: g.createdBy || ''
             });
@@ -1543,11 +1547,17 @@
             </div>
           `;
         }
+        const isRepSt = Boolean(stRepLbl);
+        const stToday = todayStr();
+        const stDoneDates = Array.isArray(st.completedDates) ? st.completedDates : [];
+        const stChecked = isRepSt ? stDoneDates.includes(stToday) : Boolean(st.done);
+        const stProgInfo = isRepSt ? getRepeatingSubtaskStats(g, st) : null;
         return `
-        <div class="st-row ${st.done ? 'done' : ''}">
-          <input type="checkbox" ${st.done ? 'checked' : ''} ${allowEdit ? '' : 'disabled'} onchange="toggleSubtask('${g.id}','${st.id}')" />
+        <div class="st-row ${stChecked ? 'done' : ''}">
+          <input type="checkbox" ${stChecked ? 'checked' : ''} ${allowEdit ? '' : 'disabled'} onchange="toggleSubtask('${g.id}','${st.id}',${isRepSt ? `'${stToday}'` : `''`})" title="${isRepSt ? '오늘 완료 체크 (요일별 개별 반영)' : '완료 체크'}" />
           <span class="st-text">${esc(st.title)}</span>
           ${stRepLbl ? `<span class="badge a">🔁 ${esc(stRepLbl)}</span>` : ''}
+          ${stProgInfo ? `<span class="badge gray" title="반복 기간 중 완료된 날짜">${stProgInfo.done}/${stProgInfo.total}일</span>` : ''}
           ${st.createdBy ? `<span style="font-size:10px; color:var(--muted);">${esc(ownerName(st.createdBy))}</span>` : ''}
           ${st.due ? `<span class="badge gray" style="cursor:pointer;" onclick="jumpToDate('${st.due}')">📅 ${st.due.slice(5)}</span>` : ''}
           ${allowEdit ? `<button class="btn xs" onclick="startSubtaskEdit('${g.id}','${st.id}')" title="할 일 수정">수정</button>` : ''}
@@ -1811,7 +1821,7 @@
       toast('반복할 요일을 1개 이상 선택해 주세요.', true);
       return;
     }
-    g.subtasks.push({ id: uid('st'), title, due, repeat, repeatDays, done: false, createdBy: cfg.activeUser });
+    g.subtasks.push({ id: uid('st'), title, due, repeat, repeatDays, done: false, completedDates: [], createdBy: cfg.activeUser });
     delete ui.stDrafts[goalId];
     tEl.value = ''; dEl.value = '';
     if (rEl) rEl.value = 'none';
@@ -1823,16 +1833,37 @@
     await commit('할 일 추가', `${g.title} > ${title}`);
   };
 
-  window.toggleSubtask = async (goalId, stId) => {
+  window.toggleSubtask = async (goalId, stId, targetDate = '') => {
     const g = state.goals.find(x => x.id === goalId);
     if (!g) return;
     if (!canEdit(g)) { renderGoals(); toast('상대방 목표의 할 일은 변경할 수 없어요.', true); return; }
     const st = g.subtasks.find(x => x.id === stId);
     if (!st) return;
-    st.done = !st.done;
-    recalcProgressFromSubtasks(g);
-    pushGoalHistory(g, st.done ? '할 일 완료' : '할 일 취소', [`"${st.title}"`]);
-    await commit(st.done ? '할 일 완료' : '할 일 취소', `${g.title} > ${st.title}`);
+
+    const isRep = Boolean(repeatLabel(st.repeat, st.repeatDays));
+    if (isRep) {
+      const ds = targetDate || todayStr();
+      if (!Array.isArray(st.completedDates)) st.completedDates = [];
+      const idx = st.completedDates.indexOf(ds);
+      let checkedNow = false;
+      if (idx >= 0) {
+        st.completedDates.splice(idx, 1);
+      } else {
+        st.completedDates.push(ds);
+        st.completedDates.sort();
+        checkedNow = true;
+      }
+      const prevProg = g.progress;
+      recalcProgressFromSubtasks(g);
+      const stats = getRepeatingSubtaskStats(g, st);
+      pushGoalHistory(g, checkedNow ? '일일 완료' : '일일 취소', [`"${st.title}" (${ds}, ${stats.done}/${stats.total}일 · 진척도 ${prevProg}%→${g.progress}%)`]);
+      await commit(checkedNow ? '일일 완료' : '일일 취소', `${g.title} > ${st.title} (${ds})`);
+    } else {
+      st.done = !st.done;
+      recalcProgressFromSubtasks(g);
+      pushGoalHistory(g, st.done ? '할 일 완료' : '할 일 취소', [`"${st.title}"`]);
+      await commit(st.done ? '할 일 완료' : '할 일 취소', `${g.title} > ${st.title}`);
+    }
   };
 
   window.startSubtaskEdit = (goalId, stId) => {
@@ -1898,10 +1929,39 @@
     await commit('할 일 삭제', `${g.title} > ${st.title}`);
   };
 
+  function getRepeatingSubtaskStats(g, st) {
+    const start = st.due || g.start || todayStr();
+    const end = g.due || addDays(start, 29);
+    const doneSet = new Set(Array.isArray(st.completedDates) ? st.completedDates : []);
+    let total = 0;
+    let done = 0;
+    let cur = start;
+    // 최대 90일 범위까지 일수 계산
+    for (let i = 0; i < 90 && cur <= end; i++) {
+      if (isRepeatMatch(cur, st.repeat, st.repeatDays)) {
+        total++;
+        if (doneSet.has(cur)) done++;
+      }
+      cur = addDays(cur, 1);
+    }
+    if (total === 0) {
+      total = 1;
+      done = doneSet.size > 0 ? 1 : 0;
+    }
+    return { done, total, ratio: Math.min(1, done / total) };
+  }
+
   function recalcProgressFromSubtasks(g) {
     if (!g.subtasks.length) return;
-    const doneCnt = g.subtasks.filter(s => s.done).length;
-    g.progress = Math.round((doneCnt / g.subtasks.length) * 100);
+    let sum = 0;
+    for (const s of g.subtasks) {
+      if (repeatLabel(s.repeat, s.repeatDays)) {
+        sum += getRepeatingSubtaskStats(g, s).ratio;
+      } else {
+        sum += s.done ? 1 : 0;
+      }
+    }
+    g.progress = Math.round((sum / g.subtasks.length) * 100);
     if (g.progress === 100) g.status = 'done';
     else if (g.status === 'done') g.status = 'active';
   }
@@ -1983,7 +2043,7 @@
               : `<span class="badge gray" title="상대방 일정은 읽기 전용이에요">🔒</span>`;
           } else if (it.kind === 'subtask') {
             actions = allowItEdit
-              ? `<button class="btn xs" onclick="toggleSubtask('${it.goalId}','${it.subtaskId}')">${it.done ? '되돌리기' : '✓'}</button>`
+              ? `<button class="btn xs" onclick="toggleSubtask('${it.goalId}','${it.subtaskId}','${it.date}')">${it.done ? '되돌리기' : '✓'}</button>`
               : `<span class="badge gray" title="상대방 항목은 읽기 전용이에요">🔒</span>`;
           } else {
             actions = allowItEdit
