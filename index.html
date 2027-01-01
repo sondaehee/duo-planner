@@ -619,19 +619,25 @@
 
         <div class="stack">
           <div class="card">
-            <div class="section-title">1. 사용자 이름 설정</div>
+            <div class="section-title">
+              <span>1. 사용자 이름 설정</span>
+              <span class="badge a" id="savedNamesBadge">현재 적용: 사용자 A / 사용자 B</span>
+            </div>
             <div class="form-grid" style="grid-template-columns:1fr 1fr auto;">
               <div class="field">
                 <label>사용자 A 이름 (파란색)</label>
-                <input id="setNameA" type="text" maxlength="16" placeholder="예: 나" />
+                <input id="setNameA" type="text" maxlength="16" placeholder="예: 나" onkeydown="if(event.key==='Enter') saveNames()" />
               </div>
               <div class="field">
                 <label>사용자 B 이름 (주황색)</label>
-                <input id="setNameB" type="text" maxlength="16" placeholder="예: 상대방" />
+                <input id="setNameB" type="text" maxlength="16" placeholder="예: 상대방" onkeydown="if(event.key==='Enter') saveNames()" />
               </div>
               <div class="field" style="display:flex; align-items:flex-end;">
                 <button class="btn primary" onclick="saveNames()">이름 저장</button>
               </div>
+            </div>
+            <div style="margin-top:7px; font-size:11.5px; color:var(--muted);">
+              이름 입력 후 <strong>Enter</strong> 또는 <strong>이름 저장</strong>을 누르면 상단 버튼·홈·목표·캘린더 전체에 즉시 반영돼요.
             </div>
           </div>
 
@@ -808,7 +814,8 @@
     onlineUsers: [],
     syncStatus: 'local', // local | ok | busy | err
     pollTimer: null,
-    pushing: false
+    pushing: false,
+    lastLocalSaveAt: 0
   };
 
   function loadLocal() {
@@ -884,10 +891,12 @@
   }
 
   async function commit(action, detail) {
+    ui.lastLocalSaveAt = Date.now();
     addLog(action, detail);
     saveDataLocal();
     renderAll();
-    if (cfg.apiUrl) await pushCloud(action, detail);
+    if (cfg.apiUrl) return await pushCloud(action, detail);
+    return { ok: true, mode: 'local' };
   }
 
   function setSyncPill(status, text) {
@@ -908,6 +917,7 @@
       return;
     }
     if (ui.pushing) return;
+    if (silent && (Date.now() - ui.lastLocalSaveAt < 10000)) return;
     if (!silent) setSyncPill('busy', '동기화 중...');
     try {
       const url = new URL(cfg.apiUrl);
@@ -958,6 +968,7 @@
       if (!data.ok) {
         setSyncPill('err', data.pinRequired ? 'PIN 확인 필요' : '저장 실패');
         toast(data.pinRequired ? 'PIN 번호를 확인해 주세요.' : '클라우드 저장 실패: ' + (data.error || ''), true);
+        return { ok: false, error: data.error || 'SAVE_FAILED' };
       } else {
         ui.onlineUsers = Array.isArray(data.onlineUsers) ? data.onlineUsers : ui.onlineUsers;
         if (data.updatedAt) state.meta.updatedAt = data.updatedAt;
@@ -966,10 +977,12 @@
         setSyncPill('ok', '클라우드 실시간');
         renderSidebarMeta();
         renderLogs();
+        return { ok: true, mode: 'cloud' };
       }
     } catch (e) {
       setSyncPill('err', '오프라인 저장됨');
       toast('임시로 이 기기에 저장되었어요. 잠시 후 다시 동기화해 주세요.', true);
+      return { ok: false, mode: 'offline' };
     } finally {
       ui.pushing = false;
     }
@@ -1058,6 +1071,8 @@
     bB.textContent = state.meta.nameB;
     bA.className = cfg.activeUser === 'A' ? 'active-a' : '';
     bB.className = cfg.activeUser === 'B' ? 'active-b' : '';
+    const sb = document.getElementById('savedNamesBadge');
+    if (sb) sb.textContent = `현재 적용: ${state.meta.nameA} / ${state.meta.nameB}`;
   }
 
   function renderSidebarMeta() {
@@ -1545,8 +1560,12 @@
     const b = document.getElementById('setNameB').value.trim() || '사용자 B';
     state.meta.nameA = a;
     state.meta.nameB = b;
-    await commit('이름 변경', `${a} / ${b}`);
-    toast('사용자 이름을 저장했어요.');
+    const res = await commit('이름 변경', `${a} / ${b}`);
+    if (res && res.mode === 'cloud' && res.ok) {
+      toast(`이름 저장 & 클라우드 반영 완료 (${a} / ${b})`);
+    } else if (res && res.mode === 'local') {
+      toast(`이 기기에 저장했어요 (${a} / ${b}) · 상대방과 공유하려면 구글 시트 연결 필요`);
+    }
   };
 
   window.saveCloudConfig = async () => {
