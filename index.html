@@ -1053,8 +1053,18 @@
     toast(`${activeUserName()}(으)로 전환했어요.`);
   };
 
+  function canEdit(item) {
+    if (!item) return true;
+    if (item.owner === 'both') return true;
+    if (item.owner && item.owner !== cfg.activeUser) return false;
+    if (item.createdBy && item.createdBy !== cfg.activeUser) return false;
+    return true;
+  }
+
   function canDelete(item) {
-    return !item || !item.createdBy || item.createdBy === cfg.activeUser;
+    if (!item) return true;
+    if (item.owner && item.owner !== 'both' && item.owner !== cfg.activeUser) return false;
+    return !item.createdBy || item.createdBy === cfg.activeUser;
   }
 
   window.manualSync = async () => {
@@ -1073,14 +1083,14 @@
         items.push({
           date: g.start, kind: 'start', owner: g.owner, done: g.status === 'done',
           label: `🚩 ${g.title}`, sub: `${ownerName(g.owner)} · 목표 시작`,
-          goalId: g.id
+          goalId: g.id, createdBy: g.createdBy || ''
         });
       }
       if (g.due) {
         items.push({
           date: g.due, kind: 'due', owner: g.owner, done: g.status === 'done',
           label: `🎯 ${g.title}`, sub: `${ownerName(g.owner)} · 마감 (${g.progress}%)`,
-          goalId: g.id
+          goalId: g.id, createdBy: g.createdBy || ''
         });
       }
       for (const st of (g.subtasks || [])) {
@@ -1088,7 +1098,7 @@
           items.push({
             date: st.due, kind: 'subtask', owner: g.owner, done: Boolean(st.done),
             label: `☑ ${st.title}`, sub: `${ownerName(g.owner)} · ${g.title}`,
-            goalId: g.id, subtaskId: st.id
+            goalId: g.id, subtaskId: st.id, createdBy: g.createdBy || ''
           });
         }
       }
@@ -1276,14 +1286,13 @@
     if (!sel) return;
     const prev = forceValue !== undefined ? forceValue : sel.value;
     const me = cfg.activeUser === 'B' ? 'B' : 'A';
-    const other = me === 'A' ? 'B' : 'A';
     const bothLabel = isGoal ? '공동 목표' : '공동';
+    // 상대방은 선택할 수 없도록 [현재 사용자, 공동]만 노출
     sel.innerHTML = [
       `<option value="${me}">${esc(ownerName(me))}</option>`,
-      `<option value="both">${bothLabel}</option>`,
-      `<option value="${other}">${esc(ownerName(other))}</option>`
+      `<option value="both">${bothLabel}</option>`
     ].join('');
-    sel.value = ['A', 'B', 'both'].includes(prev) ? prev : me;
+    sel.value = (prev === me || prev === 'both') ? prev : me;
   }
 
   // ===== Render Goals =====
@@ -1325,17 +1334,19 @@
       const oCls = g.owner === 'A' ? 'a' : g.owner === 'B' ? 'b' : 'both';
       const dd = g.due && g.status !== 'done' ? diffDays(g.due) : null;
       const dBadge = dd !== null ? `<span class="badge ${dd < 0 ? 'danger' : dd <= 3 ? 'warn' : 'gray'}">${ddayLabel(g.due)}</span>` : '';
+      const allowEdit = canEdit(g);
+      const allowDel = canDelete(g);
       const subHtml = (g.subtasks || []).map(st => {
-        const allowStDel = canDelete(st);
+        const allowStDel = allowEdit && canDelete(st);
         return `
         <div class="st-row ${st.done ? 'done' : ''}">
-          <input type="checkbox" ${st.done ? 'checked' : ''} onchange="toggleSubtask('${g.id}','${st.id}')" />
+          <input type="checkbox" ${st.done ? 'checked' : ''} ${allowEdit ? '' : 'disabled'} onchange="toggleSubtask('${g.id}','${st.id}')" />
           <span class="st-text">${esc(st.title)}</span>
           ${st.createdBy ? `<span style="font-size:10px; color:var(--muted);">${esc(ownerName(st.createdBy))}</span>` : ''}
           ${st.due ? `<span class="badge gray" style="cursor:pointer;" onclick="jumpToDate('${st.due}')">📅 ${st.due.slice(5)}</span>` : ''}
           ${allowStDel
             ? `<button class="btn xs danger" onclick="deleteSubtask('${g.id}','${st.id}')" title="삭제">✕</button>`
-            : `<span style="font-size:11px; color:var(--muted);" title="${esc(ownerName(st.createdBy))}님이 등록한 항목은 본인만 삭제할 수 있어요">🔒</span>`}
+            : `<span style="font-size:11px; color:var(--muted);" title="본인 항목만 삭제할 수 있어요">🔒</span>`}
         </div>
       `;
       }).join('');
@@ -1365,7 +1376,6 @@
         </div>
       ` : '';
 
-      const allowDel = canDelete(g);
       return `
         <div class="goal-card ${g.status === 'done' ? 'done' : ''}">
           <div class="goal-top">
@@ -1381,27 +1391,27 @@
             </div>
             <div class="pill-row">
               <button class="btn xs ${histOpen ? 'hist-active' : ''}" onclick="toggleGoalHistory('${g.id}')" title="수정 이력 보기">🕒 이력${hist.length ? ` (${hist.length})` : ''}</button>
-              <button class="btn xs" onclick="toggleGoalDone('${g.id}')">${g.status === 'done' ? '되돌리기' : '✓ 완료'}</button>
-              <button class="btn xs" onclick="editGoal('${g.id}')">수정</button>
+              ${allowEdit ? `<button class="btn xs" onclick="toggleGoalDone('${g.id}')">${g.status === 'done' ? '되돌리기' : '✓ 완료'}</button>` : ''}
+              ${allowEdit ? `<button class="btn xs" onclick="editGoal('${g.id}')">수정</button>` : ''}
               ${allowDel
                 ? `<button class="btn xs danger" onclick="deleteGoal('${g.id}')">삭제</button>`
-                : `<span class="badge gray" title="${esc(ownerName(g.createdBy))}님이 등록한 목표는 본인만 삭제할 수 있어요">🔒</span>`}
+                : `<span class="badge gray" title="상대방 항목은 읽기 전용이에요">🔒 ${allowEdit ? '삭제 잠금' : '읽기 전용'}</span>`}
             </div>
           </div>
           ${g.note ? `<div style="font-size:12px; color:var(--muted);">${esc(g.note)}</div>` : ''}
           <div class="goal-prog-row">
-            <input type="range" min="0" max="100" step="5" value="${g.progress}"
+            <input type="range" min="0" max="100" step="5" value="${g.progress}" ${allowEdit ? '' : 'disabled'}
               oninput="document.getElementById('pct_${g.id}').textContent=this.value+'%'"
               onchange="setGoalProgress('${g.id}', this.value)" />
             <span class="goal-pct" id="pct_${g.id}">${g.progress}%</span>
           </div>
           <div class="subtasks">
             ${subHtml}
-            <div class="st-add">
+            ${allowEdit ? `<div class="st-add">
               <input id="st_txt_${g.id}" type="text" placeholder="하위 할 일 추가 (Enter)" onkeydown="if(event.key==='Enter') addSubtask('${g.id}')" />
               <input id="st_due_${g.id}" type="date" title="할 일 날짜 (캘린더 자동 반영)" />
               <button class="btn sm" onclick="addSubtask('${g.id}')">추가</button>
-            </div>
+            </div>` : ''}
           </div>
           ${histHtml}
         </div>
@@ -1438,6 +1448,10 @@
   window.editGoal = (id) => {
     const g = state.goals.find(x => x.id === id);
     if (!g) return;
+    if (!canEdit(g)) {
+      toast('상대방 목표는 수정 권한이 없어요 (읽기 전용).', true);
+      return;
+    }
     ui.editingGoalId = id;
     document.getElementById('goalFormTitle').textContent = '목표 수정';
     document.getElementById('gTitle').value = g.title;
@@ -1511,6 +1525,7 @@
   window.toggleGoalDone = async (id) => {
     const g = state.goals.find(x => x.id === id);
     if (!g) return;
+    if (!canEdit(g)) { toast('상대방 목표는 변경할 수 없어요.', true); return; }
     const prevStatus = g.status;
     const prevProg = g.progress;
     g.status = g.status === 'done' ? 'active' : 'done';
@@ -1524,6 +1539,7 @@
   window.setGoalProgress = async (id, val) => {
     const g = state.goals.find(x => x.id === id);
     if (!g) return;
+    if (!canEdit(g)) { renderGoals(); toast('상대방 목표는 변경할 수 없어요.', true); return; }
     const prevProg = Number(g.progress || 0);
     const nextProg = Math.max(0, Math.min(100, Number(val) || 0));
     if (prevProg === nextProg) return;
@@ -1537,6 +1553,7 @@
   window.addSubtask = async (goalId) => {
     const g = state.goals.find(x => x.id === goalId);
     if (!g) return;
+    if (!canEdit(g)) { toast('상대방 목표에는 할 일을 추가할 수 없어요.', true); return; }
     const tEl = document.getElementById('st_txt_' + goalId);
     const dEl = document.getElementById('st_due_' + goalId);
     const title = tEl.value.trim();
@@ -1552,6 +1569,7 @@
   window.toggleSubtask = async (goalId, stId) => {
     const g = state.goals.find(x => x.id === goalId);
     if (!g) return;
+    if (!canEdit(g)) { renderGoals(); toast('상대방 목표의 할 일은 변경할 수 없어요.', true); return; }
     const st = g.subtasks.find(x => x.id === stId);
     if (!st) return;
     st.done = !st.done;
@@ -1644,18 +1662,25 @@
       ? selItems.map(it => {
           const oCls = it.owner === 'A' ? 'a' : it.owner === 'B' ? 'b' : 'both';
           let actions = '';
+          const allowItEdit = canEdit(it);
           if (it.kind === 'event') {
             const allowEvDel = canDelete(it);
-            actions = `
-              <button class="btn xs" onclick="toggleEventDone('${it.eventId}')">${it.done ? '되돌리기' : '✓'}</button>
-              ${allowEvDel
-                ? `<button class="btn xs danger" onclick="deleteEvent('${it.eventId}')">✕</button>`
-                : `<span style="font-size:11px; color:var(--muted);" title="${esc(ownerName(it.createdBy))}님이 등록한 일정은 본인만 삭제할 수 있어요">🔒</span>`}
-            `;
+            actions = allowItEdit
+              ? `
+                <button class="btn xs" onclick="toggleEventDone('${it.eventId}')">${it.done ? '되돌리기' : '✓'}</button>
+                ${allowEvDel
+                  ? `<button class="btn xs danger" onclick="deleteEvent('${it.eventId}')">✕</button>`
+                  : `<span style="font-size:11px; color:var(--muted);" title="본인 항목만 삭제할 수 있어요">🔒</span>`}
+              `
+              : `<span class="badge gray" title="상대방 일정은 읽기 전용이에요">🔒</span>`;
           } else if (it.kind === 'subtask') {
-            actions = `<button class="btn xs" onclick="toggleSubtask('${it.goalId}','${it.subtaskId}')">${it.done ? '되돌리기' : '✓'}</button>`;
+            actions = allowItEdit
+              ? `<button class="btn xs" onclick="toggleSubtask('${it.goalId}','${it.subtaskId}')">${it.done ? '되돌리기' : '✓'}</button>`
+              : `<span class="badge gray" title="상대방 항목은 읽기 전용이에요">🔒</span>`;
           } else {
-            actions = `<button class="btn xs" onclick="switchTab('goals'); editGoal('${it.goalId}')">수정</button>`;
+            actions = allowItEdit
+              ? `<button class="btn xs" onclick="switchTab('goals'); editGoal('${it.goalId}')">수정</button>`
+              : `<span class="badge gray" title="상대방 목표는 읽기 전용이에요">🔒</span>`;
           }
           return `<div class="day-item ${it.done ? 'done' : ''}">
             <div style="min-width:0;">
@@ -1703,6 +1728,7 @@
   window.toggleEventDone = async (id) => {
     const ev = state.events.find(x => x.id === id);
     if (!ev) return;
+    if (!canEdit(ev)) { toast('상대방 일정은 변경할 수 없어요.', true); return; }
     ev.done = !ev.done;
     await commit(ev.done ? '일정 완료' : '일정 재개', ev.title);
   };
