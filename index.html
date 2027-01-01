@@ -226,6 +226,13 @@
     }
     .goal-card:hover { border-color: var(--border-strong); }
     .goal-card.done { background: #FAFAFB; opacity: 0.82; }
+    .goal-card.dragging { opacity: 0.45; border-style: dashed; border-color: var(--primary); }
+    .goal-card.drag-over { border-top: 3px solid var(--primary); }
+    .drag-handle {
+      cursor: grab; color: var(--muted); font-size: 15px; line-height: 1;
+      padding: 2px 4px 2px 0; user-select: none; flex-shrink: 0;
+    }
+    .drag-handle:active { cursor: grabbing; color: var(--primary); }
     .goal-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
     .goal-title { font-size: 14px; font-weight: 700; margin: 0; }
     .goal-card.done .goal-title { text-decoration: line-through; color: var(--muted); }
@@ -474,7 +481,7 @@
       <div class="side-meta" id="sideMeta">
         <div>접속자: <strong id="onlineUsersTxt">-</strong></div>
         <div style="margin-top:4px;">최근 업데이트:<br><strong id="lastUpdatedTxt">-</strong></div>
-        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v3.1</div>
+        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v3.2</div>
       </div>
     </aside>
 
@@ -971,6 +978,7 @@
     commentDrafts: {},
     todayDate: todayStr(),
     todayOwner: 'all',
+    dragGoalId: null,
     editingSubtask: null // { goalId, stId }
   };
 
@@ -1858,7 +1866,12 @@
     let list = state.goals.slice();
     if (ui.goalOwner !== 'all') list = list.filter(g => g.owner === ui.goalOwner);
     if (ui.goalStatus !== 'all') list = list.filter(g => g.status === ui.goalStatus);
-    list.sort((a, b) => (a.due || '9999-99-99').localeCompare(b.due || '9999-99-99'));
+    list.sort((a, b) => {
+      const ao = typeof a.order === 'number' ? a.order : 999999;
+      const bo = typeof b.order === 'number' ? b.order : 999999;
+      if (ao !== bo) return ao - bo;
+      return (a.due || '9999-99-99').localeCompare(b.due || '9999-99-99');
+    });
 
     const wrap = document.getElementById('goalsList');
     if (!list.length) {
@@ -1978,17 +1991,26 @@
         : '';
 
       return `
-        <div class="goal-card ${g.status === 'done' ? 'done' : ''}">
+        <div class="goal-card ${g.status === 'done' ? 'done' : ''}" draggable="true"
+          data-gid="${g.id}"
+          ondragstart="onGoalDragStart(event, '${g.id}')"
+          ondragover="onGoalDragOver(event)"
+          ondragleave="onGoalDragLeave(event)"
+          ondrop="onGoalDrop(event, '${g.id}')"
+          ondragend="onGoalDragEnd(event)">
           <div class="goal-top">
-            <div style="min-width:0;">
-              <h3 class="goal-title">${esc(g.title)}</h3>
-              <div class="goal-meta" style="margin-top:4px;">
-                <span class="badge ${oCls}">${esc(ownerName(g.owner))}</span>
-                <span class="badge gray">${esc(g.cat || '기타')}</span>
-                ${repeatLabel(g.repeat, g.repeatDays) ? `<span class="badge a">🔁 ${esc(repeatLabel(g.repeat, g.repeatDays))}</span>` : ''}
-                ${g.createdBy ? `<span>작성: ${esc(ownerName(g.createdBy))}</span>` : ''}
-                ${g.start || g.due ? `<span>${g.start || '?'} ~ ${g.due || '?'}</span>` : ''}
-                ${dBadge}
+            <div style="display:flex; align-items:flex-start; gap:4px; min-width:0;">
+              <span class="drag-handle" title="드래그해서 목표 순서 변경">⠿</span>
+              <div style="min-width:0;">
+                <h3 class="goal-title">${esc(g.title)}</h3>
+                <div class="goal-meta" style="margin-top:4px;">
+                  <span class="badge ${oCls}">${esc(ownerName(g.owner))}</span>
+                  <span class="badge gray">${esc(g.cat || '기타')}</span>
+                  ${repeatLabel(g.repeat, g.repeatDays) ? `<span class="badge a">🔁 ${esc(repeatLabel(g.repeat, g.repeatDays))}</span>` : ''}
+                  ${g.createdBy ? `<span>작성: ${esc(ownerName(g.createdBy))}</span>` : ''}
+                  ${g.start || g.due ? `<span>${g.start || '?'} ~ ${g.due || '?'}</span>` : ''}
+                  ${dBadge}
+                </div>
               </div>
             </div>
             <div class="pill-row">
@@ -2043,6 +2065,63 @@
 
   window.setGoalOwner = (o) => { ui.goalOwner = o; renderGoals(); };
   window.uiSetGoalStatus = (s) => { ui.goalStatus = s; renderGoals(); };
+
+  // ===== Drag & Drop Goal Reorder =====
+  window.onGoalDragStart = (e, id) => {
+    const tag = (e.target && e.target.tagName) ? e.target.tagName : '';
+    if (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(tag)) {
+      e.preventDefault();
+      return;
+    }
+    ui.dragGoalId = id;
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', id);
+    }
+    const card = e.currentTarget;
+    setTimeout(() => card && card.classList.add('dragging'), 0);
+  };
+  window.onGoalDragOver = (e) => {
+    if (!ui.dragGoalId) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    e.currentTarget.classList.add('drag-over');
+  };
+  window.onGoalDragLeave = (e) => {
+    e.currentTarget.classList.remove('drag-over');
+  };
+  window.onGoalDragEnd = (e) => {
+    ui.dragGoalId = null;
+    document.querySelectorAll('.goal-card').forEach(el => {
+      el.classList.remove('dragging', 'drag-over');
+    });
+  };
+  window.onGoalDrop = async (e, targetId) => {
+    e.preventDefault();
+    e.currentTarget.classList.remove('drag-over');
+    const srcId = ui.dragGoalId || (e.dataTransfer ? e.dataTransfer.getData('text/plain') : '');
+    ui.dragGoalId = null;
+    if (!srcId || srcId === targetId) return;
+
+    // 현재 정렬 순서 기준으로 배열 재배치
+    const sorted = state.goals.slice().sort((a, b) => {
+      const ao = typeof a.order === 'number' ? a.order : 999999;
+      const bo = typeof b.order === 'number' ? b.order : 999999;
+      if (ao !== bo) return ao - bo;
+      return (a.due || '9999-99-99').localeCompare(b.due || '9999-99-99');
+    });
+    const fromIdx = sorted.findIndex(g => g.id === srcId);
+    const toIdx = sorted.findIndex(g => g.id === targetId);
+    if (fromIdx < 0 || toIdx < 0) return;
+
+    const [moved] = sorted.splice(fromIdx, 1);
+    sorted.splice(toIdx, 0, moved);
+    sorted.forEach((g, idx) => { g.order = idx; });
+    state.goals = sorted;
+
+    await commit('순서 변경', moved.title);
+    toast('목표 순서를 변경했어요.');
+  };
 
   window.toggleGoalForm = () => {
     const card = document.getElementById('goalFormCard');
@@ -2163,6 +2242,7 @@
       if (initialSubtasks.length) initHist.push(`매일 습관 ${initialSubtasks.length}개 자동 등록`);
       pushGoalHistory(newGoal, '생성', initHist);
       state.goals.unshift(newGoal);
+      state.goals.forEach((g, idx) => { g.order = idx; });
       closeGoalForm();
       ui.goalStatus = payload.status;
       await commit('목표 추가', title);
