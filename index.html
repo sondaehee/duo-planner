@@ -461,7 +461,7 @@
       <div class="side-meta" id="sideMeta">
         <div>접속자: <strong id="onlineUsersTxt">-</strong></div>
         <div style="margin-top:4px;">최근 업데이트:<br><strong id="lastUpdatedTxt">-</strong></div>
-        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v2.5</div>
+        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v2.6</div>
       </div>
     </aside>
 
@@ -1859,6 +1859,10 @@
               `cmt_in_${stCmtKey}`
             )
           : '';
+        const stDd = (!isRepSt && st.due && !st.done) ? diffDays(st.due) : null;
+        const stDdayBadge = stDd !== null
+          ? `<span class="badge ${stDd < 0 ? 'danger' : stDd <= 3 ? 'warn' : 'a'}" style="cursor:pointer;" onclick="jumpToDate('${st.due}')">${ddayLabel(st.due)}</span>`
+          : '';
         return `
         <div>
         <div class="st-row ${stChecked ? 'done' : ''}">
@@ -1868,6 +1872,7 @@
           ${stProgInfo ? `<span class="badge gray" title="반복 기간 중 완료된 날짜">${stProgInfo.done}/${stProgInfo.total}일</span>` : ''}
           ${st.createdBy ? `<span style="font-size:10px; color:var(--muted);">${esc(ownerName(st.createdBy))}</span>` : ''}
           ${st.due ? `<span class="badge gray" style="cursor:pointer;" onclick="jumpToDate('${st.due}')">📅 ${st.due.slice(5)}</span>` : ''}
+          ${stDdayBadge}
           <button class="btn xs ${stCmtOpen ? 'hist-active' : ''}" onclick="toggleSubtaskComments('${stCmtKey}')" title="하위 할 일 댓글">💬${stCmtCnt ? ` ${stCmtCnt}` : ''}</button>
           ${allowEdit ? `<button class="btn xs" onclick="startSubtaskEdit('${g.id}','${st.id}')" title="할 일 수정">수정</button>` : ''}
           ${allowStDel
