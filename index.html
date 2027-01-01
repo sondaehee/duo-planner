@@ -709,7 +709,8 @@
 (() => {
   const LS_DATA = 'duo_planner_data_v1';
   const LS_CFG  = 'duo_planner_cfg_v1';
-  const POLL_MS = 20000;
+  const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbxj0tM1aK-rV0K-l2KVdsmi3qO8a49yG4G734E0vZng7lVyc7ECKm9OagZ7FVy1X4LX/exec';
+  const POLL_MS = 15000;
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const uid = (p) => p + '_' + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
@@ -800,7 +801,7 @@
     };
   }
 
-  let cfg = { apiUrl: '', pin: '', activeUser: 'A' };
+  let cfg = { apiUrl: DEFAULT_API_URL, pin: '', activeUser: 'A' };
   let state = makeDemoData();
   let ui = {
     tab: 'home',
@@ -823,6 +824,10 @@
       const rawCfg = localStorage.getItem(LS_CFG);
       if (rawCfg) cfg = { ...cfg, ...JSON.parse(rawCfg) };
     } catch (_) {}
+    if (!cfg.apiUrl) {
+      cfg.apiUrl = DEFAULT_API_URL;
+      saveCfgLocal();
+    }
 
     // URL 파라미터(?api=...&pin=...)로 초대 링크 자동 연동
     try {
@@ -936,7 +941,7 @@
         state = normalizeState(data.state.planner);
         if (Array.isArray(data.logs) && data.logs.length) state.logs = data.logs;
         saveDataLocal();
-      } else if (!silent) {
+      } else {
         // 첫 연결 시 현재 로컬 상태를 클라우드로 초기 업로드
         await pushCloud('초기 연결', '플래너 데이터 업로드');
       }
