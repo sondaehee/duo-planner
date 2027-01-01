@@ -429,7 +429,7 @@
       <div class="side-meta" id="sideMeta">
         <div>접속자: <strong id="onlineUsersTxt">-</strong></div>
         <div style="margin-top:4px;">최근 업데이트:<br><strong id="lastUpdatedTxt">-</strong></div>
-        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v2.3</div>
+        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v2.4</div>
       </div>
     </aside>
 
@@ -1256,7 +1256,8 @@
         const stRepLbl = repeatLabel(st.repeat, st.repeatDays);
         if (stRepLbl) {
           const doneDates = Array.isArray(st.completedDates) ? st.completedDates : [];
-          const dates = expandDates(st.due || g.start || '', g.due || '', st.repeat, st.repeatDays);
+          // 반복 하위 할 일은 항상 상위 목표 기간(g.start ~ g.due)에 맞춰 자동 전개
+          const dates = expandDates(g.start || st.due || '', g.due || '', st.repeat, st.repeatDays);
           for (const ds of dates) {
             items.push({
               date: ds, kind: 'subtask', owner: g.owner, done: doneDates.includes(ds),
@@ -1670,7 +1671,7 @@
     syncOwnerSelect(document.getElementById('gOwner'), true, cfg.activeUser);
     document.getElementById('gCat').value = '건강·운동';
     document.getElementById('gStart').value = todayStr();
-    document.getElementById('gDue').value = prefillDue || addDays(todayStr(), 14);
+    document.getElementById('gDue').value = prefillDue || '2027-12-31';
     document.getElementById('gProgress').value = 0;
     document.getElementById('gStatus').value = 'active';
     document.getElementById('gRepeat').value = 'none';
@@ -1736,6 +1737,10 @@
         const oldG = state.goals[idx];
         const diffs = diffGoalFields(oldG, payload);
         state.goals[idx] = { ...oldG, ...payload };
+        // 상위 목표 기간이 바뀌면 반복 하위 할 일 진척도도 새 기간에 맞춰 즉시 재계산
+        if ((oldG.start || '') !== (payload.start || '') || (oldG.due || '') !== (payload.due || '')) {
+          recalcProgressFromSubtasks(state.goals[idx]);
+        }
         if (diffs.length) {
           pushGoalHistory(state.goals[idx], '수정', diffs);
           closeGoalForm();
@@ -1907,6 +1912,7 @@
     st.repeatDays = newDays;
     ui.editingSubtask = null;
     if (diffs.length) {
+      recalcProgressFromSubtasks(g);
       pushGoalHistory(g, '할 일 수정', diffs);
       await commit('할 일 수정', `${g.title} > ${newTitle}`);
       toast('하위 할 일을 수정했어요.');
@@ -1930,14 +1936,15 @@
   };
 
   function getRepeatingSubtaskStats(g, st) {
-    const start = st.due || g.start || todayStr();
+    // 반복 하위 할 일은 항상 상위 목표 기간(g.start ~ g.due) 기준으로 총 예정 일수 계산
+    const start = g.start || st.due || todayStr();
     const end = g.due || addDays(start, 29);
     const doneSet = new Set(Array.isArray(st.completedDates) ? st.completedDates : []);
     let total = 0;
     let done = 0;
     let cur = start;
-    // 최대 90일 범위까지 일수 계산
-    for (let i = 0; i < 90 && cur <= end; i++) {
+    // 1년 전체(365~366일) 및 최대 2년 범위까지 정확히 계산
+    for (let i = 0; i < 800 && cur <= end; i++) {
       if (isRepeatMatch(cur, st.repeat, st.repeatDays)) {
         total++;
         if (doneSet.has(cur)) done++;
