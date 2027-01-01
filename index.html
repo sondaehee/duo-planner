@@ -429,7 +429,7 @@
       <div class="side-meta" id="sideMeta">
         <div>접속자: <strong id="onlineUsersTxt">-</strong></div>
         <div style="margin-top:4px;">최근 업데이트:<br><strong id="lastUpdatedTxt">-</strong></div>
-        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v2.1</div>
+        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v2.2</div>
       </div>
     </aside>
 
@@ -890,7 +890,8 @@
     lastLocalSaveAt: 0,
     openHistoryIds: {},
     showAllLogs: false,
-    stDrafts: {}
+    stDrafts: {},
+    editingSubtask: null // { goalId, stId }
   };
 
   function loadLocal() {
@@ -996,6 +997,7 @@
     if (ae && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ae.tagName) && ae.closest('#tab-goals')) return true;
     const fc = document.getElementById('goalFormCard');
     if (fc && fc.style.display !== 'none') return true;
+    if (ui.editingSubtask) return true;
     const drafts = document.querySelectorAll('#goalsList input[id^="st_txt_"]');
     for (const inp of drafts) {
       if (inp.value && inp.value.trim().length > 0) return true;
@@ -1517,6 +1519,30 @@
       const subHtml = (g.subtasks || []).map(st => {
         const allowStDel = allowEdit && canDelete(st);
         const stRepLbl = repeatLabel(st.repeat, st.repeatDays);
+        const isEditingSt = ui.editingSubtask && ui.editingSubtask.goalId === g.id && ui.editingSubtask.stId === st.id;
+        if (isEditingSt && allowEdit) {
+          const curRep = st.repeat || 'none';
+          const curDays = Array.isArray(st.repeatDays) ? st.repeatDays.map(Number) : [];
+          return `
+            <div class="st-add" style="background:#EEF0FC; border:1px solid #C7D2FE; border-radius:7px; padding:6px;">
+              <input id="ste_txt_${st.id}" type="text" value="${esc(st.title)}" placeholder="할 일 내용"
+                onkeydown="if(event.key==='Enter' && !event.isComposing && event.keyCode!==229) saveSubtaskEdit('${g.id}','${st.id}')" />
+              <input id="ste_due_${st.id}" type="date" value="${esc(st.due || '')}" />
+              <select id="ste_rep_${st.id}" onchange="toggleDowPicker('ste_dow_${st.id}', this.value)">
+                <option value="none" ${curRep==='none'?'selected':''}>단일</option>
+                <option value="daily" ${curRep==='daily'?'selected':''}>매일</option>
+                <option value="weekdays" ${curRep==='weekdays'?'selected':''}>주중</option>
+                <option value="weekends" ${curRep==='weekends'?'selected':''}>주말</option>
+                <option value="custom" ${curRep==='custom'?'selected':''}>요일지정</option>
+              </select>
+              <button class="btn xs primary" onclick="saveSubtaskEdit('${g.id}','${st.id}')">저장</button>
+              <button class="btn xs" onclick="cancelSubtaskEdit()">취소</button>
+              <div class="dow-row ${curRep==='custom'?'open':''}" id="ste_dow_${st.id}" style="width:100%;">
+                ${DOW_KO.map((lbl, idx) => `<button type="button" class="dow-btn sm ${curDays.includes(idx)?'on':''}" data-d="${idx}" onclick="this.classList.toggle('on')">${lbl}</button>`).join('')}
+              </div>
+            </div>
+          `;
+        }
         return `
         <div class="st-row ${st.done ? 'done' : ''}">
           <input type="checkbox" ${st.done ? 'checked' : ''} ${allowEdit ? '' : 'disabled'} onchange="toggleSubtask('${g.id}','${st.id}')" />
@@ -1524,6 +1550,7 @@
           ${stRepLbl ? `<span class="badge a">🔁 ${esc(stRepLbl)}</span>` : ''}
           ${st.createdBy ? `<span style="font-size:10px; color:var(--muted);">${esc(ownerName(st.createdBy))}</span>` : ''}
           ${st.due ? `<span class="badge gray" style="cursor:pointer;" onclick="jumpToDate('${st.due}')">📅 ${st.due.slice(5)}</span>` : ''}
+          ${allowEdit ? `<button class="btn xs" onclick="startSubtaskEdit('${g.id}','${st.id}')" title="할 일 수정">수정</button>` : ''}
           ${allowStDel
             ? `<button class="btn xs danger" onclick="deleteSubtask('${g.id}','${st.id}')" title="삭제">✕</button>`
             : `<span style="font-size:11px; color:var(--muted);" title="본인 항목만 삭제할 수 있어요">🔒</span>`}
@@ -1806,6 +1833,55 @@
     recalcProgressFromSubtasks(g);
     pushGoalHistory(g, st.done ? '할 일 완료' : '할 일 취소', [`"${st.title}"`]);
     await commit(st.done ? '할 일 완료' : '할 일 취소', `${g.title} > ${st.title}`);
+  };
+
+  window.startSubtaskEdit = (goalId, stId) => {
+    const g = state.goals.find(x => x.id === goalId);
+    if (!g || !canEdit(g)) { toast('상대방 목표의 할 일은 수정할 수 없어요.', true); return; }
+    ui.editingSubtask = { goalId, stId };
+    renderGoals();
+    const el = document.getElementById('ste_txt_' + stId);
+    if (el) { el.focus(); el.select(); }
+  };
+
+  window.cancelSubtaskEdit = () => {
+    ui.editingSubtask = null;
+    renderGoals();
+  };
+
+  window.saveSubtaskEdit = async (goalId, stId) => {
+    const g = state.goals.find(x => x.id === goalId);
+    if (!g || !canEdit(g)) { toast('상대방 목표의 할 일은 수정할 수 없어요.', true); return; }
+    const st = g.subtasks.find(x => x.id === stId);
+    if (!st) return;
+    const newTitle = (document.getElementById('ste_txt_' + stId)?.value || '').trim();
+    if (!newTitle) { toast('할 일 내용을 입력해 주세요.', true); return; }
+    const newDue = document.getElementById('ste_due_' + stId)?.value || '';
+    const newRep = document.getElementById('ste_rep_' + stId)?.value || 'none';
+    const newDays = newRep === 'custom' ? getDowSelection('ste_dow_' + stId) : [];
+    if (newRep === 'custom' && !newDays.length) {
+      toast('반복할 요일을 1개 이상 선택해 주세요.', true);
+      return;
+    }
+    const diffs = [];
+    if ((st.title || '') !== newTitle) diffs.push(`제목: "${st.title}" → "${newTitle}"`);
+    if ((st.due || '') !== newDue) diffs.push(`날짜: ${st.due || '없음'} → ${newDue || '없음'}`);
+    const oldRepLbl = repeatLabel(st.repeat, st.repeatDays) || '없음';
+    const newRepLbl = repeatLabel(newRep, newDays) || '없음';
+    if (oldRepLbl !== newRepLbl) diffs.push(`반복: ${oldRepLbl} → ${newRepLbl}`);
+
+    st.title = newTitle;
+    st.due = newDue;
+    st.repeat = newRep;
+    st.repeatDays = newDays;
+    ui.editingSubtask = null;
+    if (diffs.length) {
+      pushGoalHistory(g, '할 일 수정', diffs);
+      await commit('할 일 수정', `${g.title} > ${newTitle}`);
+      toast('하위 할 일을 수정했어요.');
+    } else {
+      renderGoals();
+    }
   };
 
   window.deleteSubtask = async (goalId, stId) => {
