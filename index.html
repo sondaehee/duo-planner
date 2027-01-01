@@ -485,7 +485,7 @@
       <div class="side-meta" id="sideMeta">
         <div>접속자: <strong id="onlineUsersTxt">-</strong></div>
         <div style="margin-top:4px;">최근 업데이트:<br><strong id="lastUpdatedTxt">-</strong></div>
-        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v4.0</div>
+        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v4.1</div>
       </div>
     </aside>
 
@@ -612,15 +612,11 @@
                 </select>
               </div>
               <div class="field">
-                <label>카테고리</label>
-                <select id="gCat">
-                  <option value="건강·운동">🟢 건강·운동</option>
-                  <option value="자기계발">🔵 자기계발</option>
-                  <option value="재테크">🟡 재테크</option>
-                  <option value="여행·취미">🩷 여행·취미</option>
-                  <option value="생활·루틴">🩵 생활·루틴</option>
-                  <option value="기타">⚪ 기타</option>
-                </select>
+                <label style="display:flex; justify-content:space-between; align-items:center;">
+                  <span>카테고리</span>
+                  <button type="button" class="btn xs" style="padding:1px 5px; font-size:10px;" onclick="switchTab('settings')">+ 추가·색상</button>
+                </label>
+                <select id="gCat"></select>
               </div>
               <div class="field">
                 <label>시작일 (캘린더 자동 표시)</label>
@@ -823,7 +819,26 @@
 
           <div class="card stack">
             <div class="section-title" style="margin-bottom:0;">
-              <span>2. 24시간 클라우드 실시간 동기화 (Google Apps Script)</span>
+              <span>2. 카테고리 &amp; 색상 관리 (직접 추가·수정)</span>
+              <span class="badge gray" id="catCountBadge">6개</span>
+            </div>
+            <div id="catManagerList" class="stack" style="gap:6px;"></div>
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; border-top:1px dashed var(--border); padding-top:10px;">
+              <input id="newCatName" type="text" maxlength="16" placeholder="새 카테고리 이름 (예: 독서, 육아, 영어)"
+                style="flex:1; min-width:160px; padding:7px 9px; border:1px solid var(--border-strong); border-radius:7px; font-size:12.5px;"
+                onkeydown="if(event.key==='Enter' && !event.isComposing && event.keyCode!==229) addCategory()" />
+              <input id="newCatColor" type="color" value="#4F5BD5" title="카테고리 색상 선택"
+                style="width:40px; height:34px; padding:2px; border:1px solid var(--border-strong); border-radius:7px; background:#fff; cursor:pointer;" />
+              <button class="btn primary sm" onclick="addCategory()">＋ 카테고리 추가</button>
+            </div>
+            <div style="font-size:11.5px; color:var(--muted);">
+              추가·수정한 카테고리와 색상은 목표·하위 리스트·오늘 할 일·캘린더 전체에 즉시 반영되고 클라우드에 자동 동기화돼요.
+            </div>
+          </div>
+
+          <div class="card stack">
+            <div class="section-title" style="margin-bottom:0;">
+              <span>3. 24시간 클라우드 실시간 동기화 (Google Apps Script)</span>
               <span class="badge gray" id="cloudStatusBadge">미연결</span>
             </div>
             <div class="hint-box">
@@ -922,10 +937,20 @@
     return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   };
 
+  const DEFAULT_CATEGORIES = [
+    { name: '건강·운동', color: '#12B76A' },
+    { name: '자기계발', color: '#4F5BD5' },
+    { name: '재테크',   color: '#F79009' },
+    { name: '여행·취미', color: '#EC4899' },
+    { name: '생활·루틴', color: '#06AED4' },
+    { name: '기타',     color: '#98A2B3' }
+  ];
+
   function makeDemoData() {
     const t = todayStr();
     return {
       meta: { nameA: '사용자 A', nameB: '사용자 B', updatedAt: nowStr() },
+      categories: DEFAULT_CATEGORIES.map(c => ({ ...c })),
       goals: [
         {
           id: uid('g'),
@@ -1059,6 +1084,9 @@
         nameB: (d.meta && d.meta.nameB) || '사용자 B',
         updatedAt: (d.meta && d.meta.updatedAt) || nowStr()
       },
+      categories: (Array.isArray(d.categories) && d.categories.length)
+        ? d.categories.filter(c => c && c.name).map(c => ({ name: String(c.name).trim(), color: /^#[0-9a-fA-F]{6}$/.test(c.color || '') ? c.color : '#4F5BD5' }))
+        : DEFAULT_CATEGORIES.map(c => ({ ...c })),
       goals: Array.isArray(d.goals) ? d.goals.map(g => ({
         ...g,
         comments: Array.isArray(g.comments) ? g.comments : [],
@@ -1082,28 +1110,105 @@
   function saveCfgLocal() { localStorage.setItem(LS_CFG, JSON.stringify(cfg)); }
   function saveDataLocal() { localStorage.setItem(LS_DATA, JSON.stringify(state)); }
 
-  const CAT_COLORS = {
-    '건강·운동': { bg: '#DCFCE7', fg: '#067647', bar: '#12B76A', cardBg: '#F4FDF7', border: '#A6F4C5', dot: '🟢' },
-    '자기계발': { bg: '#E0E7FF', fg: '#3730A3', bar: '#4F5BD5', cardBg: '#F5F7FF', border: '#C7D2FE', dot: '🔵' },
-    '재테크':   { bg: '#FEF3C7', fg: '#B54708', bar: '#F79009', cardBg: '#FFFCF2', border: '#FDE68A', dot: '🟡' },
-    '여행·취미': { bg: '#FCE7F3', fg: '#9D174D', bar: '#EC4899', cardBg: '#FFF5FA', border: '#FBCFE8', dot: '🩷' },
-    '생활·루틴': { bg: '#CFFAFE', fg: '#0E7490', bar: '#06AED4', cardBg: '#F2FCFE', border: '#A5F3FC', dot: '🩵' },
-    '기타':     { bg: '#F2F4F7', fg: '#475467', bar: '#98A2B3', cardBg: '#FAFAFB', border: '#E4E7EC', dot: '⚪' }
-  };
-  const CAT_KEYS = ['건강·운동', '자기계발', '재테크', '여행·취미', '생활·루틴', '기타'];
-  function catStyle(cat) {
-    return CAT_COLORS[cat] || CAT_COLORS['기타'];
+  function mixHex(hex, targetHex, ratio) {
+    const p = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+    const a = p(/^#[0-9a-fA-F]{6}$/.test(hex || '') ? hex : '#4F5BD5');
+    const b = p(targetHex);
+    const toH = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+    return '#' + toH(a[0] + (b[0] - a[0]) * ratio) + toH(a[1] + (b[1] - a[1]) * ratio) + toH(a[2] + (b[2] - a[2]) * ratio);
+  }
+  function getCategories() {
+    return (Array.isArray(state.categories) && state.categories.length) ? state.categories : DEFAULT_CATEGORIES;
+  }
+  function catStyle(catName) {
+    const found = getCategories().find(c => c.name === catName) || getCategories()[getCategories().length - 1] || { name: '기타', color: '#98A2B3' };
+    const bar = /^#[0-9a-fA-F]{6}$/.test(found.color || '') ? found.color : '#4F5BD5';
+    return {
+      bar,
+      bg: mixHex(bar, '#FFFFFF', 0.84),
+      cardBg: mixHex(bar, '#FFFFFF', 0.93),
+      border: mixHex(bar, '#FFFFFF', 0.62),
+      fg: mixHex(bar, '#111827', 0.28),
+      dot: `<span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:${bar}; vertical-align:middle; margin-right:3px;"></span>`
+    };
+  }
+  function syncCatSelect(forceVal) {
+    const sel = document.getElementById('gCat');
+    if (!sel) return;
+    const prev = forceVal !== undefined ? forceVal : sel.value;
+    const cats = getCategories();
+    sel.innerHTML = cats.map(c => `<option value="${esc(c.name)}">${esc(c.name)}</option>`).join('');
+    if (cats.some(c => c.name === prev)) sel.value = prev;
+    else if (cats.length) sel.value = cats[0].name;
   }
   function renderCatFilterBar(elId, activeCat, fnName) {
     const el = document.getElementById(elId);
     if (!el) return;
     el.innerHTML = `<button class="pill-btn ${activeCat === 'all' ? 'active' : ''}" onclick="${fnName}('all')">전체 카테고리</button>` +
-      CAT_KEYS.map(ck => {
+      getCategories().map(catObj => {
+        const ck = catObj.name;
         const c = catStyle(ck);
         const isAct = activeCat === ck;
-        return `<button class="pill-btn ${isAct ? 'active' : ''}" style="${isAct ? `background:${c.bar}; border-color:${c.bar}; color:#fff;` : `background:${c.cardBg}; border-color:${c.border}; color:${c.fg};`}" onclick="${fnName}('${ck}')">${c.dot} ${ck}</button>`;
+        return `<button class="pill-btn ${isAct ? 'active' : ''}" style="${isAct ? `background:${c.bar}; border-color:${c.bar}; color:#fff;` : `background:${c.cardBg}; border-color:${c.border}; color:${c.fg};`}" onclick="${fnName}('${esc(ck)}')">${isAct ? '' : c.dot}${esc(ck)}</button>`;
       }).join('');
   }
+  function renderCatManager() {
+    const listEl = document.getElementById('catManagerList');
+    if (!listEl) return;
+    const cats = getCategories();
+    const badge = document.getElementById('catCountBadge');
+    if (badge) badge.textContent = `${cats.length}개`;
+    listEl.innerHTML = cats.map((catObj, idx) => {
+      const c = catStyle(catObj.name);
+      return `<div class="list-row" style="padding:6px 8px; border:1px solid ${c.border}; background:${c.cardBg}; border-radius:8px; border-left:4px solid ${c.bar};">
+        <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+          <input type="color" value="${esc(c.bar)}" title="색상 변경" onchange="updateCategoryColor(${idx}, this.value)"
+            style="width:28px; height:24px; padding:1px; border:1px solid ${c.border}; border-radius:5px; background:#fff; cursor:pointer;" />
+          <span class="badge" style="background:${c.bg}; color:${c.fg}; font-size:12px;">${esc(catObj.name)}</span>
+        </div>
+        ${cats.length > 1 ? `<button class="btn xs danger" onclick="deleteCategory(${idx})">삭제</button>` : `<span style="font-size:11px; color:var(--muted);">최소 1개 유지</span>`}
+      </div>`;
+    }).join('');
+  }
+  window.addCategory = async () => {
+    const nameEl = document.getElementById('newCatName');
+    const colorEl = document.getElementById('newCatColor');
+    const name = (nameEl?.value || '').trim();
+    const color = colorEl?.value || '#4F5BD5';
+    if (!name) { toast('카테고리 이름을 입력해 주세요.', true); return; }
+    if (!Array.isArray(state.categories) || !state.categories.length) state.categories = DEFAULT_CATEGORIES.map(c => ({ ...c }));
+    if (state.categories.some(c => c.name === name)) {
+      toast('이미 같은 이름의 카테고리가 있어요.', true);
+      return;
+    }
+    state.categories.push({ name, color });
+    if (nameEl) nameEl.value = '';
+    await commit('카테고리 추가', name);
+    renderCatManager();
+    toast(`"${name}" 카테고리를 추가했어요!`);
+  };
+  window.updateCategoryColor = async (idx, newColor) => {
+    if (!Array.isArray(state.categories) || !state.categories[idx]) return;
+    state.categories[idx].color = newColor;
+    await commit('카테고리 색상', `${state.categories[idx].name} (${newColor})`);
+    renderCatManager();
+    toast('카테고리 색상을 변경했어요.');
+  };
+  window.deleteCategory = async (idx) => {
+    if (!Array.isArray(state.categories) || state.categories.length <= 1) {
+      toast('카테고리는 최소 1개 이상 있어야 해요.', true);
+      return;
+    }
+    const target = state.categories[idx];
+    if (!target || !confirm(`"${target.name}" 카테고리를 삭제할까요?`)) return;
+    state.categories.splice(idx, 1);
+    if (ui.goalCat === target.name) ui.goalCat = 'all';
+    if (ui.todayCat === target.name) ui.todayCat = 'all';
+    if (ui.calCat === target.name) ui.calCat = 'all';
+    await commit('카테고리 삭제', target.name);
+    renderCatManager();
+    toast(`"${target.name}" 카테고리를 삭제했어요.`);
+  };
 
   function ownerName(owner) {
     if (owner === 'A') return state.meta.nameA;
@@ -1952,7 +2057,8 @@
       srchEl.value = ui.goalSearch;
     }
 
-    // Form owner options refresh (현재 사용자 → 공동 → 상대방)
+    // Form owner & category options refresh
+    syncCatSelect(ui.editingGoalId ? undefined : document.getElementById('gCat').value);
     syncOwnerSelect(document.getElementById('gOwner'), true, ui.editingGoalId ? undefined : document.getElementById('gOwner').value);
 
     let list = state.goals.slice();
@@ -2325,7 +2431,7 @@
     document.getElementById('goalFormTitle').textContent = '새 목표 등록 (캘린더 자동 반영)';
     document.getElementById('gTitle').value = '';
     syncOwnerSelect(document.getElementById('gOwner'), true, cfg.activeUser);
-    document.getElementById('gCat').value = '건강·운동';
+    syncCatSelect(getCategories()[0]?.name || '기타');
     document.getElementById('gStart').value = todayStr();
     document.getElementById('gDue').value = prefillDue || '2027-12-31';
     document.getElementById('gProgress').value = 0;
@@ -2355,7 +2461,7 @@
     document.getElementById('goalFormTitle').textContent = '목표 수정';
     document.getElementById('gTitle').value = g.title;
     syncOwnerSelect(document.getElementById('gOwner'), true, g.owner);
-    document.getElementById('gCat').value = g.cat || '기타';
+    syncCatSelect(g.cat || getCategories()[0]?.name || '기타');
     document.getElementById('gStart').value = g.start || '';
     document.getElementById('gDue').value = g.due || '';
     document.getElementById('gProgress').value = g.progress || 0;
@@ -2757,9 +2863,9 @@
     document.getElementById('calBody').innerHTML = html;
     const catLegendEl = document.getElementById('calCatLegend');
     if (catLegendEl) {
-      catLegendEl.innerHTML = Object.keys(CAT_COLORS).map(ck => {
-        const c = CAT_COLORS[ck];
-        return `<span class="badge" style="background:${c.bg}; color:${c.fg}; border-left:3px solid ${c.bar};">${c.dot} ${ck}</span>`;
+      catLegendEl.innerHTML = getCategories().map(catObj => {
+        const c = catStyle(catObj.name);
+        return `<span class="badge" style="background:${c.bg}; color:${c.fg}; border-left:3px solid ${c.bar};">${c.dot}${esc(catObj.name)}</span>`;
       }).join('');
     }
 
@@ -2876,6 +2982,7 @@
     document.getElementById('setApiUrl').value = cfg.apiUrl || '';
     document.getElementById('setPin').value = cfg.pin || '';
     document.getElementById('gsPreview').textContent = GS_CODE_TEXT;
+    renderCatManager();
   }
 
   window.saveNames = async () => {
@@ -2986,6 +3093,7 @@ function doPost(e){var lk=LockService.getScriptLock();lk.waitLock(15000);try{var
     renderTodayPage();
     renderGoals();
     renderCalendar();
+    renderCatManager();
   }
 
   loadLocal();
