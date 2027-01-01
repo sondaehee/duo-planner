@@ -485,7 +485,7 @@
       <div class="side-meta" id="sideMeta">
         <div>접속자: <strong id="onlineUsersTxt">-</strong></div>
         <div style="margin-top:4px;">최근 업데이트:<br><strong id="lastUpdatedTxt">-</strong></div>
-        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v3.9</div>
+        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v4.0</div>
       </div>
     </aside>
 
@@ -565,9 +565,17 @@
         </div>
 
         <div class="stack">
-          <div class="card" style="padding:10px 12px; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-            <div class="pill-row" id="todayOwnerFilters"></div>
-            <span class="badge gray" id="todayProgressSummary">0 / 0 완료</span>
+          <div class="card stack" style="padding:10px 12px; gap:8px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+              <div class="pill-row" id="todayOwnerFilters"></div>
+              <span class="badge gray" id="todayProgressSummary">0 / 0 완료</span>
+            </div>
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; border-top:1px dashed var(--border); padding-top:8px;">
+              <div class="pill-row" id="todayCatFilters"></div>
+              <input id="todaySearchInput" type="search" placeholder="🔍 습관·목표 검색..."
+                style="padding:5px 10px; border:1px solid var(--border-strong); border-radius:7px; font-size:12px; min-width:170px; background:#fff;"
+                oninput="setTodaySearch(this.value)" />
+            </div>
           </div>
           <div id="todayBigList" class="stack"></div>
         </div>
@@ -694,6 +702,15 @@
             <p>목표 시작일(🚩), 목표 마감일(🎯), 하위 할 일(☑), 일반 일정(📅)이 자동으로 모여요.</p>
           </div>
           <div class="pill-row" id="calOwnerFilters"></div>
+        </div>
+
+        <div class="card stack" style="padding:10px 12px; gap:8px; margin-bottom:12px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+            <div class="pill-row" id="calCatFilters"></div>
+            <input id="calSearchInput" type="search" placeholder="🔍 일정·목표·할 일 검색..."
+              style="padding:5px 10px; border:1px solid var(--border-strong); border-radius:7px; font-size:12px; min-width:180px; background:#fff;"
+              oninput="setCalSearch(this.value)" />
+          </div>
         </div>
 
         <div class="cal-layout">
@@ -973,6 +990,8 @@
     goalCat: 'all',
     goalSearch: '',
     calOwner: 'all',
+    calCat: 'all',
+    calSearch: '',
     calYear: new Date().getFullYear(),
     calMonth: new Date().getMonth(),
     selDate: todayStr(),
@@ -993,6 +1012,8 @@
     commentDrafts: {},
     todayDate: todayStr(),
     todayOwner: 'all',
+    todayCat: 'all',
+    todaySearch: '',
     dragGoalId: null,
     dragSubtask: null, // { goalId, stId }
     editingSubtask: null // { goalId, stId }
@@ -1069,8 +1090,19 @@
     '생활·루틴': { bg: '#CFFAFE', fg: '#0E7490', bar: '#06AED4', cardBg: '#F2FCFE', border: '#A5F3FC', dot: '🩵' },
     '기타':     { bg: '#F2F4F7', fg: '#475467', bar: '#98A2B3', cardBg: '#FAFAFB', border: '#E4E7EC', dot: '⚪' }
   };
+  const CAT_KEYS = ['건강·운동', '자기계발', '재테크', '여행·취미', '생활·루틴', '기타'];
   function catStyle(cat) {
     return CAT_COLORS[cat] || CAT_COLORS['기타'];
+  }
+  function renderCatFilterBar(elId, activeCat, fnName) {
+    const el = document.getElementById(elId);
+    if (!el) return;
+    el.innerHTML = `<button class="pill-btn ${activeCat === 'all' ? 'active' : ''}" onclick="${fnName}('all')">전체 카테고리</button>` +
+      CAT_KEYS.map(ck => {
+        const c = catStyle(ck);
+        const isAct = activeCat === ck;
+        return `<button class="pill-btn ${isAct ? 'active' : ''}" style="${isAct ? `background:${c.bar}; border-color:${c.bar}; color:#fff;` : `background:${c.cardBg}; border-color:${c.border}; color:${c.fg};`}" onclick="${fnName}('${ck}')">${c.dot} ${ck}</button>`;
+      }).join('');
   }
 
   function ownerName(owner) {
@@ -1588,6 +1620,10 @@
   };
 
   window.setTodayOwner = (o) => { ui.todayOwner = o; renderTodayPage(); };
+  window.setTodayCat = (c) => { ui.todayCat = c; renderTodayPage(); };
+  window.setTodaySearch = (v) => { ui.todaySearch = v; renderTodayPage(); };
+  window.setCalCat = (c) => { ui.calCat = c; renderCalendar(); };
+  window.setCalSearch = (v) => { ui.calSearch = v; renderCalendar(); };
   window.shiftTodayDate = (delta) => { ui.todayDate = addDays(ui.todayDate, delta); renderTodayPage(); };
   window.resetTodayDate = () => { ui.todayDate = todayStr(); renderTodayPage(); };
 
@@ -1609,9 +1645,23 @@
     document.getElementById('todayOwnerFilters').innerHTML = filterOpts.map(o =>
       `<button class="pill-btn ${ui.todayOwner === o.k ? 'active' : ''}" onclick="setTodayOwner('${o.k}')">${esc(o.l)}</button>`
     ).join('');
+    renderCatFilterBar('todayCatFilters', ui.todayCat, 'setTodayCat');
+    const tSrch = document.getElementById('todaySearchInput');
+    if (tSrch && tSrch.value !== ui.todaySearch && document.activeElement !== tSrch) {
+      tSrch.value = ui.todaySearch;
+    }
 
     let items = getCalendarItems(ds, ds).filter(it => it.date === ds && it.isRepeating && (it.kind === 'subtask' || it.kind === 'event'));
     if (ui.todayOwner !== 'all') items = items.filter(it => it.owner === ui.todayOwner);
+    if (ui.todayCat !== 'all') items = items.filter(it => (it.cat || '기타') === ui.todayCat);
+    const tq = (ui.todaySearch || '').trim().toLowerCase();
+    if (tq) {
+      items = items.filter(it =>
+        (it.label || '').toLowerCase().includes(tq) ||
+        (it.sub || '').toLowerCase().includes(tq) ||
+        (it.cat || '').toLowerCase().includes(tq)
+      );
+    }
     const doneCnt = items.filter(it => it.done).length;
     document.getElementById('todayProgressSummary').textContent = `${doneCnt} / ${items.length} 완료`;
 
@@ -1896,15 +1946,7 @@
     ).join('');
 
     const catKeys = ['건강·운동', '자기계발', '재테크', '여행·취미', '생활·루틴', '기타'];
-    const catFiltersEl = document.getElementById('goalCatFilters');
-    if (catFiltersEl) {
-      catFiltersEl.innerHTML = `<button class="pill-btn ${ui.goalCat === 'all' ? 'active' : ''}" onclick="setGoalCat('all')">전체 카테고리</button>` +
-        catKeys.map(ck => {
-          const c = catStyle(ck);
-          const isAct = ui.goalCat === ck;
-          return `<button class="pill-btn ${isAct ? 'active' : ''}" style="${isAct ? `background:${c.bar}; border-color:${c.bar}; color:#fff;` : `background:${c.cardBg}; border-color:${c.border}; color:${c.fg};`}" onclick="setGoalCat('${ck}')">${c.dot} ${ck}</button>`;
-        }).join('');
-    }
+    renderCatFilterBar('goalCatFilters', ui.goalCat, 'setGoalCat');
     const srchEl = document.getElementById('goalSearchInput');
     if (srchEl && srchEl.value !== ui.goalSearch && document.activeElement !== srchEl) {
       srchEl.value = ui.goalSearch;
@@ -2650,6 +2692,11 @@
     document.getElementById('calOwnerFilters').innerHTML = filterOpts.map(o =>
       `<button class="pill-btn ${ui.calOwner === o.k ? 'active' : ''}" onclick="setCalOwner('${o.k}')">${esc(o.l)}</button>`
     ).join('');
+    renderCatFilterBar('calCatFilters', ui.calCat, 'setCalCat');
+    const cSrch = document.getElementById('calSearchInput');
+    if (cSrch && cSrch.value !== ui.calSearch && document.activeElement !== cSrch) {
+      cSrch.value = ui.calSearch;
+    }
 
     const y = ui.calYear, m = ui.calMonth;
     document.getElementById('calMonthTitle').textContent = `${y}년 ${m + 1}월`;
@@ -2670,6 +2717,15 @@
     let allItems = getCalendarItems(fmt(startDt), fmt(endDt));
     if (!ui.calShowDaily) allItems = allItems.filter(it => !it.isDaily);
     if (ui.calOwner !== 'all') allItems = allItems.filter(it => it.owner === ui.calOwner);
+    if (ui.calCat !== 'all') allItems = allItems.filter(it => (it.cat || '기타') === ui.calCat);
+    const cq = (ui.calSearch || '').trim().toLowerCase();
+    if (cq) {
+      allItems = allItems.filter(it =>
+        (it.label || '').toLowerCase().includes(cq) ||
+        (it.sub || '').toLowerCase().includes(cq) ||
+        (it.cat || '').toLowerCase().includes(cq)
+      );
+    }
     const byDate = {};
     for (const it of allItems) {
       if (!byDate[it.date]) byDate[it.date] = [];
