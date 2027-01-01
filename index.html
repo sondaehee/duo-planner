@@ -485,7 +485,7 @@
       <div class="side-meta" id="sideMeta">
         <div>접속자: <strong id="onlineUsersTxt">-</strong></div>
         <div style="margin-top:4px;">최근 업데이트:<br><strong id="lastUpdatedTxt">-</strong></div>
-        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v3.5</div>
+        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v3.6</div>
       </div>
     </aside>
 
@@ -1894,6 +1894,14 @@
         const aDaily = a.repeat === 'daily' ? 0 : 1;
         const bDaily = b.repeat === 'daily' ? 0 : 1;
         if (aDaily !== bDaily) return aDaily - bDaily;
+        // 날짜가 지정된 항목은 날짜 오름차순 자동 정렬
+        const aHasDue = Boolean(a.due);
+        const bHasDue = Boolean(b.due);
+        if (aDaily === 1 && (aHasDue || bHasDue)) {
+          if (aHasDue && !bHasDue) return -1;
+          if (!aHasDue && bHasDue) return 1;
+          if (a.due !== b.due) return a.due.localeCompare(b.due);
+        }
         const ao = typeof a.order === 'number' ? a.order : 999999;
         const bo = typeof b.order === 'number' ? b.order : 999999;
         return ao - bo;
@@ -2183,6 +2191,13 @@
       const aDaily = a.repeat === 'daily' ? 0 : 1;
       const bDaily = b.repeat === 'daily' ? 0 : 1;
       if (aDaily !== bDaily) return aDaily - bDaily;
+      const aHasDue = Boolean(a.due);
+      const bHasDue = Boolean(b.due);
+      if (aDaily === 1 && (aHasDue || bHasDue)) {
+        if (aHasDue && !bHasDue) return -1;
+        if (!aHasDue && bHasDue) return 1;
+        if (a.due !== b.due) return a.due.localeCompare(b.due);
+      }
       const ao = typeof a.order === 'number' ? a.order : 999999;
       const bo = typeof b.order === 'number' ? b.order : 999999;
       return ao - bo;
