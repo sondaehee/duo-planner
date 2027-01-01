@@ -988,6 +988,30 @@
     }
   }
 
+  function isUserEditingGoals() {
+    const ae = document.activeElement;
+    if (ae && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ae.tagName) && ae.closest('#tab-goals')) return true;
+    const fc = document.getElementById('goalFormCard');
+    if (fc && fc.style.display !== 'none') return true;
+    const drafts = document.querySelectorAll('#goalsList input[id^="st_txt_"]');
+    for (const inp of drafts) {
+      if (inp.value && inp.value.trim().length > 0) return true;
+    }
+    const openDows = document.querySelectorAll('#goalsList .dow-row.open');
+    if (openDows.length > 0) return true;
+    return false;
+  }
+
+  function isUserEditingCalendar() {
+    const ae = document.activeElement;
+    if (ae && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ae.tagName) && ae.closest('#tab-calendar')) return true;
+    const evT = document.getElementById('evTitle');
+    if (evT && evT.value && evT.value.trim().length > 0) return true;
+    const evDow = document.getElementById('evDowRow');
+    if (evDow && evDow.classList.contains('open')) return true;
+    return false;
+  }
+
   async function pullCloud(silent = false) {
     if (!cfg.apiUrl) {
       setSyncPill('local', '로컬 저장 모드');
@@ -1019,7 +1043,12 @@
         await pushCloud('초기 연결', '플래너 데이터 업로드');
       }
       setSyncPill('ok', '클라우드 실시간');
-      renderAll();
+      // 입력 중인 칸이 초기화되지 않도록, 작성 중인 탭은 DOM 덮어쓰기 보류
+      renderHeader();
+      renderSidebarMeta();
+      renderHome();
+      if (!silent || !isUserEditingGoals()) renderGoals();
+      if (!silent || !isUserEditingCalendar()) renderCalendar();
     } catch (e) {
       setSyncPill('err', '연결 실패');
       if (!silent) toast('클라우드 연결에 실패했어요. URL과 배포 권한을 확인해 주세요.', true);
