@@ -485,7 +485,7 @@
       <div class="side-meta" id="sideMeta">
         <div>접속자: <strong id="onlineUsersTxt">-</strong></div>
         <div style="margin-top:4px;">최근 업데이트:<br><strong id="lastUpdatedTxt">-</strong></div>
-        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v4.1</div>
+        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v4.2</div>
       </div>
     </aside>
 
@@ -1437,6 +1437,19 @@
 
   // ===== Repeat Helpers (매일 / 주중 / 주말 / 특정 요일) =====
   const DOW_KO = ['일', '월', '화', '수', '목', '금', '토'];
+  function fmtDateDow(ds) {
+    if (!ds || !/^\d{4}-\d{2}-\d{2}$/.test(ds)) return '';
+    const [y, m, d] = ds.split('-').map(Number);
+    const dow = DOW_KO[new Date(y, m - 1, d).getDay()];
+    return `${ds.slice(5)}(${dow})`;
+  }
+  window.updateDowHint = (spanId, ds) => {
+    const el = document.getElementById(spanId);
+    if (!el) return;
+    if (!ds || !/^\d{4}-\d{2}-\d{2}$/.test(ds)) { el.textContent = ''; return; }
+    const [y, m, d] = ds.split('-').map(Number);
+    el.textContent = `${DOW_KO[new Date(y, m - 1, d).getDay()]}요일`;
+  };
   function repeatLabel(rep, days) {
     if (!rep || rep === 'none') return '';
     if (rep === 'daily') return '매일';
@@ -2121,7 +2134,8 @@
             <div class="st-add" style="background:#EEF0FC; border:1px solid #C7D2FE; border-radius:7px; padding:6px;">
               <input id="ste_txt_${st.id}" type="text" value="${esc(st.title)}" placeholder="할 일 내용"
                 onkeydown="if(event.key==='Enter' && !event.isComposing && event.keyCode!==229) saveSubtaskEdit('${g.id}','${st.id}')" />
-              <input id="ste_due_${st.id}" type="date" value="${esc(st.due || '')}" />
+              <input id="ste_due_${st.id}" type="date" value="${esc(st.due || '')}" onchange="updateDowHint('ste_dowh_${st.id}', this.value)" />
+              <span id="ste_dowh_${st.id}" style="font-size:11px; font-weight:700; color:var(--primary);">${st.due ? `${DOW_KO[new Date(...st.due.split('-').map((n,i)=>i===1?n-1:Number(n))).getDay()]}요일` : ''}</span>
               <select id="ste_rep_${st.id}" onchange="toggleDowPicker('ste_dow_${st.id}', this.value)">
                 <option value="none" ${curRep==='none'?'selected':''}>단일</option>
                 <option value="daily" ${curRep==='daily'?'selected':''}>매일</option>
@@ -2166,7 +2180,7 @@
           ${stRepLbl ? `<span class="badge a">🔁 ${esc(stRepLbl)}</span>` : ''}
           ${stProgInfo ? `<span class="badge gray" title="반복 기간 중 완료된 날짜">${stProgInfo.done}/${stProgInfo.total}일</span>` : ''}
           ${st.createdBy ? `<span style="font-size:10px; color:var(--muted);">${esc(ownerName(st.createdBy))}</span>` : ''}
-          ${st.due ? `<span class="badge gray" style="cursor:pointer;" onclick="jumpToDate('${st.due}')">📅 ${st.due.slice(5)}</span>` : ''}
+          ${st.due ? `<span class="badge gray" style="cursor:pointer;" onclick="jumpToDate('${st.due}')">📅 ${fmtDateDow(st.due)}</span>` : ''}
           ${stDdayBadge}
           <button class="btn xs ${stCmtOpen ? 'hist-active' : ''}" onclick="toggleSubtaskComments('${stCmtKey}')" title="하위 할 일 댓글">💬${stCmtCnt ? ` ${stCmtCnt}` : ''}</button>
           ${allowEdit ? `<button class="btn xs" onclick="startSubtaskEdit('${g.id}','${st.id}')" title="할 일 수정">수정</button>` : ''}
@@ -2263,7 +2277,8 @@
               <input id="st_txt_${g.id}" type="text" value="${esc(ui.stDrafts[g.id] || '')}" placeholder="하위 할 일 추가 (Enter)"
                 oninput="saveSubtaskDraft('${g.id}', this.value)"
                 onkeydown="if(event.key==='Enter' && !event.isComposing && event.keyCode!==229) addSubtask('${g.id}')" />
-              <input id="st_due_${g.id}" type="date" title="할 일 날짜 (캘린더 자동 반영)" />
+              <input id="st_due_${g.id}" type="date" title="할 일 날짜 (캘린더 자동 반영)" onchange="updateDowHint('st_dowh_${g.id}', this.value)" />
+              <span id="st_dowh_${g.id}" style="font-size:11px; font-weight:700; color:var(--primary);"></span>
               <select id="st_rep_${g.id}" onchange="toggleDowPicker('st_dow_${g.id}', this.value)" title="반복 주기">
                 <option value="none">단일</option>
                 <option value="daily">매일</option>
@@ -2638,6 +2653,8 @@
     g.subtasks.push({ id: uid('st'), title, due, repeat, repeatDays, done: false, completedDates: [], createdDate: todayStr(), createdBy: cfg.activeUser });
     delete ui.stDrafts[goalId];
     tEl.value = ''; dEl.value = '';
+    const dh = document.getElementById('st_dowh_' + goalId);
+    if (dh) dh.textContent = '';
     if (rEl) rEl.value = 'none';
     setDowSelection('st_dow_' + goalId, []);
     toggleDowPicker('st_dow_' + goalId, 'none');
