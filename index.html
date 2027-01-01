@@ -1047,6 +1047,8 @@
   window.setActiveUser = (u) => {
     cfg.activeUser = u;
     saveCfgLocal();
+    if (!ui.editingGoalId) syncOwnerSelect(document.getElementById('gOwner'), true, u);
+    syncOwnerSelect(document.getElementById('evOwner'), false, u);
     renderAll();
     toast(`${activeUserName()}(으)로 전환했어요.`);
   };
@@ -1270,6 +1272,20 @@
     renderGoals();
   };
 
+  function syncOwnerSelect(sel, isGoal, forceValue) {
+    if (!sel) return;
+    const prev = forceValue !== undefined ? forceValue : sel.value;
+    const me = cfg.activeUser === 'B' ? 'B' : 'A';
+    const other = me === 'A' ? 'B' : 'A';
+    const bothLabel = isGoal ? '공동 목표' : '공동';
+    sel.innerHTML = [
+      `<option value="${me}">${esc(ownerName(me))}</option>`,
+      `<option value="both">${bothLabel}</option>`,
+      `<option value="${other}">${esc(ownerName(other))}</option>`
+    ].join('');
+    sel.value = ['A', 'B', 'both'].includes(prev) ? prev : me;
+  }
+
   // ===== Render Goals =====
   function renderGoals() {
     const ownerOpts = [
@@ -1291,10 +1307,8 @@
       `<button class="pill-btn ${ui.goalStatus === o.k ? 'active' : ''}" onclick="uiSetGoalStatus('${o.k}')">${esc(o.l)}</button>`
     ).join('');
 
-    // Form owner options refresh
-    const gOwner = document.getElementById('gOwner');
-    gOwner.options[1].textContent = state.meta.nameA;
-    gOwner.options[2].textContent = state.meta.nameB;
+    // Form owner options refresh (현재 사용자 → 공동 → 상대방)
+    syncOwnerSelect(document.getElementById('gOwner'), true, ui.editingGoalId ? undefined : document.getElementById('gOwner').value);
 
     let list = state.goals.slice();
     if (ui.goalOwner !== 'all') list = list.filter(g => g.owner === ui.goalOwner);
@@ -1407,7 +1421,7 @@
     ui.editingGoalId = null;
     document.getElementById('goalFormTitle').textContent = '새 목표 등록 (캘린더 자동 반영)';
     document.getElementById('gTitle').value = '';
-    document.getElementById('gOwner').value = 'both';
+    syncOwnerSelect(document.getElementById('gOwner'), true, cfg.activeUser);
     document.getElementById('gCat').value = '건강·운동';
     document.getElementById('gStart').value = todayStr();
     document.getElementById('gDue').value = prefillDue || addDays(todayStr(), 14);
@@ -1427,7 +1441,7 @@
     ui.editingGoalId = id;
     document.getElementById('goalFormTitle').textContent = '목표 수정';
     document.getElementById('gTitle').value = g.title;
-    document.getElementById('gOwner').value = g.owner;
+    syncOwnerSelect(document.getElementById('gOwner'), true, g.owner);
     document.getElementById('gCat').value = g.cat || '기타';
     document.getElementById('gStart').value = g.start || '';
     document.getElementById('gDue').value = g.due || '';
@@ -1573,9 +1587,7 @@
     document.getElementById('legendA').textContent = state.meta.nameA;
     document.getElementById('legendB').textContent = state.meta.nameB;
 
-    const evOwner = document.getElementById('evOwner');
-    evOwner.options[1].textContent = state.meta.nameA;
-    evOwner.options[2].textContent = state.meta.nameB;
+    syncOwnerSelect(document.getElementById('evOwner'), false);
 
     const filterOpts = [
       { k: 'all', l: '전체' },
@@ -1828,6 +1840,8 @@ function doPost(e){var lk=LockService.getScriptLock();lk.waitLock(15000);try{var
   }
 
   loadLocal();
+  syncOwnerSelect(document.getElementById('gOwner'), true, cfg.activeUser);
+  syncOwnerSelect(document.getElementById('evOwner'), false, cfg.activeUser);
   renderAll();
   if (cfg.apiUrl) {
     pullCloud(true);
