@@ -485,7 +485,7 @@
       <div class="side-meta" id="sideMeta">
         <div>접속자: <strong id="onlineUsersTxt">-</strong></div>
         <div style="margin-top:4px;">최근 업데이트:<br><strong id="lastUpdatedTxt">-</strong></div>
-        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v3.8</div>
+        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v3.9</div>
       </div>
     </aside>
 
@@ -714,6 +714,7 @@
             </div>
             <div class="cal-grid" id="calHead"></div>
             <div class="cal-grid" id="calBody" style="margin-top:4px;"></div>
+            <div id="calCatLegend" style="display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; padding-top:8px; border-top:1px dashed var(--border); font-size:11px;"></div>
           </div>
 
           <!-- 선택한 날짜 상세 + 빠른 등록 -->
@@ -1362,7 +1363,7 @@
         const dates = expandDates(g.start || '', g.due || '', g.repeat, g.repeatDays);
         for (const ds of dates) {
           items.push({
-            date: ds, kind: 'repeat_goal', owner: g.owner, done: g.status === 'done',
+            date: ds, kind: 'repeat_goal', owner: g.owner, cat: g.cat || '기타', done: g.status === 'done',
             isDaily: g.repeat === 'daily',
             label: `🔁 ${g.title}`, sub: `${ownerName(g.owner)} · 반복(${gRepLbl}) · ${g.progress}%`,
             goalId: g.id, createdBy: g.createdBy || ''
@@ -1371,14 +1372,14 @@
       } else {
         if (g.start && g.start !== g.due) {
           items.push({
-            date: g.start, kind: 'start', owner: g.owner, done: g.status === 'done',
+            date: g.start, kind: 'start', owner: g.owner, cat: g.cat || '기타', done: g.status === 'done',
             label: `🚩 ${g.title}`, sub: `${ownerName(g.owner)} · 목표 시작`,
             goalId: g.id, createdBy: g.createdBy || ''
           });
         }
         if (g.due) {
           items.push({
-            date: g.due, kind: 'due', owner: g.owner, done: g.status === 'done',
+            date: g.due, kind: 'due', owner: g.owner, cat: g.cat || '기타', done: g.status === 'done',
             label: `🎯 ${g.title}`, sub: `${ownerName(g.owner)} · 마감 (${g.progress}%)`,
             goalId: g.id, createdBy: g.createdBy || ''
           });
@@ -1392,7 +1393,7 @@
           const dates = expandDates(g.start || st.due || '', g.due || '', st.repeat, st.repeatDays);
           for (const ds of dates) {
             items.push({
-              date: ds, kind: 'subtask', owner: g.owner, done: doneDates.includes(ds),
+              date: ds, kind: 'subtask', owner: g.owner, cat: g.cat || '기타', done: doneDates.includes(ds),
               isDaily: st.repeat === 'daily',
               isRepeating: true,
               label: `🔁 ${st.title}`, sub: `${ownerName(g.owner)} · ${g.title} (${stRepLbl})`,
@@ -1402,7 +1403,7 @@
         } else {
           const fallbackDate = st.due || st.createdDate || g.start || todayStr();
           items.push({
-            date: fallbackDate, kind: 'subtask', owner: g.owner, done: Boolean(st.done),
+            date: fallbackDate, kind: 'subtask', owner: g.owner, cat: g.cat || '기타', done: Boolean(st.done),
             label: `☑ ${st.title}`, sub: `${ownerName(g.owner)} · ${g.title}${st.due ? '' : ' (등록일 기준)'}`,
             goalId: g.id, subtaskId: st.id, createdBy: g.createdBy || ''
           });
@@ -1693,7 +1694,10 @@
         ? `<button class="btn xs ${cmtOpen ? 'hist-active' : ''}" style="flex-shrink:0;" onclick="toggleTodayComments('${cmtKey}')" title="댓글 보기/작성">💬${cmtCnt ? ` ${cmtCnt}` : ''}</button>`
         : '';
 
-      return `<div class="today-card ${it.done ? 'done' : ''}">
+      const gForColor = it.goalId ? state.goals.find(x => x.id === it.goalId) : null;
+      const tCs = gForColor ? catStyle(gForColor.cat) : null;
+      const todayStyle = tCs ? `style="background:${tCs.bg}; border-color:${tCs.border}; border-left:3px solid ${tCs.bar};"` : '';
+      return `<div class="today-card ${it.done ? 'done' : ''}" ${todayStyle}>
         <div class="today-line">
           <span class="today-line-title" title="${esc(it.label)}">${esc(it.label)}</span>
           ${checkHtml}
@@ -1941,6 +1945,7 @@
       const dBadge = dd !== null ? `<span class="badge ${dd < 0 ? 'danger' : dd <= 3 ? 'warn' : 'gray'}">${ddayLabel(g.due)}</span>` : '';
       const allowEdit = canEdit(g);
       const allowDel = canDelete(g);
+      const cs = catStyle(g.cat);
       const sortedSubs = (g.subtasks || []).slice().sort((a, b) => {
         const aDaily = a.repeat === 'daily' ? 0 : 1;
         const bDaily = b.repeat === 'daily' ? 0 : 1;
@@ -2006,7 +2011,7 @@
           : '';
         return `
         <div>
-        <div class="st-row ${stChecked ? 'done' : ''}" ${allowEdit ? `draggable="true" ondragstart="onStDragStart(event,'${g.id}','${st.id}')" ondragover="onStDragOver(event,'${g.id}')" ondragleave="onStDragLeave(event)" ondrop="onStDrop(event,'${g.id}','${st.id}')" ondragend="onStDragEnd(event)"` : ''}>
+        <div class="st-row ${stChecked ? 'done' : ''}" style="background:${cs.bg}; border:1px solid ${cs.border};" ${allowEdit ? `draggable="true" ondragstart="onStDragStart(event,'${g.id}','${st.id}')" ondragover="onStDragOver(event,'${g.id}')" ondragleave="onStDragLeave(event)" ondrop="onStDrop(event,'${g.id}','${st.id}')" ondragend="onStDragEnd(event)"` : ''}>
           ${allowEdit ? `<span class="st-handle" title="드래그해서 하위 할 일 순서 변경">⠿</span>` : ''}
           <input type="checkbox" ${stChecked ? 'checked' : ''} ${allowEdit ? '' : 'disabled'} onchange="toggleSubtask('${g.id}','${st.id}',${isRepSt ? `'${stToday}'` : `''`})" title="${isRepSt ? '오늘 완료 체크 (요일별 개별 반영)' : '완료 체크'}" />
           <span class="st-text">${esc(st.title)}</span>
@@ -2063,7 +2068,6 @@
           )
         : '';
 
-      const cs = catStyle(g.cat);
       return `
         <div class="goal-card ${g.status === 'done' ? 'done' : ''}" draggable="true"
           style="background:${cs.cardBg}; border-color:${cs.border}; border-left: 4px solid ${cs.bar};"
@@ -2681,6 +2685,10 @@
       const dow = dt.getDay();
       const dayItems = byDate[ds] || [];
       const chips = dayItems.slice(0, 3).map(it => {
+        if (it.cat) {
+          const cs = catStyle(it.cat);
+          return `<div class="cal-chip ${it.done ? 'done' : ''}" style="background:${cs.bg}; color:${cs.fg}; border-left:2.5px solid ${cs.bar};" title="${esc(it.label)} (${esc(it.cat)} · ${esc(it.sub)})">${esc(it.label)}</div>`;
+        }
         const cls = it.owner === 'A' ? 'a' : it.owner === 'B' ? 'b' : 'both';
         return `<div class="cal-chip ${cls} ${it.done ? 'done' : ''}" title="${esc(it.label)} (${esc(it.sub)})">${esc(it.label)}</div>`;
       }).join('');
@@ -2691,6 +2699,13 @@
       </div>`;
     }
     document.getElementById('calBody').innerHTML = html;
+    const catLegendEl = document.getElementById('calCatLegend');
+    if (catLegendEl) {
+      catLegendEl.innerHTML = Object.keys(CAT_COLORS).map(ck => {
+        const c = CAT_COLORS[ck];
+        return `<span class="badge" style="background:${c.bg}; color:${c.fg}; border-left:3px solid ${c.bar};">${c.dot} ${ck}</span>`;
+      }).join('');
+    }
 
     // Selected Date Panel
     const selItems = byDate[ui.selDate] || [];
@@ -2720,10 +2735,13 @@
               ? `<button class="btn xs" onclick="switchTab('goals'); editGoal('${it.goalId}')">수정</button>`
               : `<span class="badge gray" title="상대방 목표는 읽기 전용이에요">🔒</span>`;
           }
-          return `<div class="day-item ${it.done ? 'done' : ''}">
+          const itemCs = it.cat ? catStyle(it.cat) : null;
+          const itemStyle = itemCs ? `style="background:${itemCs.cardBg}; border-color:${itemCs.border}; border-left:3px solid ${itemCs.bar};"` : '';
+          const catTag = itemCs ? `<span class="badge" style="background:${itemCs.bg}; color:${itemCs.fg};">${esc(it.cat)}</span> ` : '';
+          return `<div class="day-item ${it.done ? 'done' : ''}" ${itemStyle}>
             <div style="min-width:0;">
               <div class="day-item-title">${esc(it.label)}</div>
-              <div class="day-item-sub"><span class="badge ${oCls}">${esc(ownerName(it.owner))}</span> ${esc(it.sub)}</div>
+              <div class="day-item-sub">${catTag}<span class="badge ${oCls}">${esc(ownerName(it.owner))}</span> ${esc(it.sub)}</div>
             </div>
             <div style="display:flex; gap:4px; flex-shrink:0;">${actions}</div>
           </div>`;
