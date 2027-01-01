@@ -280,6 +280,34 @@
     .dow-btn.sm { width: 24px; height: 22px; font-size: 10px; }
     .st-add select { padding: 4px 6px; border: 1px solid var(--border); border-radius: 6px; font-size: 11.5px; background: #fff; }
 
+    /* Comments & Today Focus View */
+    .cmt-box {
+      margin-top: 6px; border: 1px solid var(--border); border-radius: 8px;
+      background: #FAFAFC; padding: 8px 10px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .cmt-row {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+      background: #fff; border: 1px solid var(--border); border-radius: 7px;
+      padding: 6px 9px; font-size: 12px;
+    }
+    .cmt-text { color: var(--ink); line-height: 1.45; margin-top: 2px; word-break: break-word; }
+    .cmt-add { display: flex; gap: 6px; margin-top: 2px; }
+    .cmt-add input {
+      flex: 1; min-width: 0; padding: 6px 9px; border: 1px solid var(--border-strong);
+      border-radius: 7px; background: #fff; font-size: 12px;
+    }
+    .today-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 15px 16px; display: flex; flex-direction: column; gap: 8px;
+      transition: border-color .14s;
+    }
+    .today-card:hover { border-color: var(--border-strong); }
+    .today-card.done { background: #FAFAFB; opacity: 0.78; }
+    .today-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .today-card-title { font-size: 15.5px; font-weight: 700; letter-spacing: -0.01em; }
+    .today-card.done .today-card-title { text-decoration: line-through; color: var(--muted); }
+
     /* Calendar Grid (inspired by ai-agnet) */
     .cal-layout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(260px, 0.9fr); gap: 12px; align-items: start; }
     .cal-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
@@ -414,6 +442,10 @@
       <button class="tab-btn active" id="nav-home" onclick="switchTab('home')">
         <span>📊 홈 요약</span>
       </button>
+      <button class="tab-btn" id="nav-today" onclick="switchTab('today')">
+        <span>✅ 오늘 할 일</span>
+        <span class="tab-cnt" id="cntToday">0</span>
+      </button>
       <button class="tab-btn" id="nav-goals" onclick="switchTab('goals')">
         <span>🎯 전체 목표</span>
         <span class="tab-cnt" id="cntGoals">0</span>
@@ -429,7 +461,7 @@
       <div class="side-meta" id="sideMeta">
         <div>접속자: <strong id="onlineUsersTxt">-</strong></div>
         <div style="margin-top:4px;">최근 업데이트:<br><strong id="lastUpdatedTxt">-</strong></div>
-        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v2.4</div>
+        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v2.5</div>
       </div>
     </aside>
 
@@ -478,7 +510,7 @@
             <div class="card">
               <div class="section-title">
                 <span>오늘의 일정 &amp; 할 일</span>
-                <button class="btn xs" onclick="switchTab('calendar'); goToday();">오늘 이동</button>
+                <button class="btn xs primary" onclick="switchTab('today')">크게 보기 →</button>
               </div>
               <div id="todayItems"></div>
             </div>
@@ -491,6 +523,29 @@
               <div id="recentLogs"></div>
             </div>
           </div>
+        </div>
+      </section>
+
+      <!-- TAB 1.5: 오늘 할 일 (큰 화면 집중 보기 + 확인·댓글 소통) -->
+      <section class="tab-panel" id="tab-today">
+        <div class="panel-head">
+          <div>
+            <h1 id="todayPageTitle">오늘의 일정 &amp; 할 일</h1>
+            <p>하루 할 일을 크게 모아보고, 서로 확인하며 댓글로 소통할 수 있어요.</p>
+          </div>
+          <div class="pill-row">
+            <button class="btn sm" onclick="shiftTodayDate(-1)">◀ 어제</button>
+            <button class="btn sm primary" onclick="resetTodayDate()">오늘</button>
+            <button class="btn sm" onclick="shiftTodayDate(1)">내일 ▶</button>
+          </div>
+        </div>
+
+        <div class="stack">
+          <div class="card" style="padding:10px 12px; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+            <div class="pill-row" id="todayOwnerFilters"></div>
+            <span class="badge gray" id="todayProgressSummary">0 / 0 완료</span>
+          </div>
+          <div id="todayBigList" class="stack"></div>
         </div>
       </section>
 
@@ -889,8 +944,13 @@
     pulling: false,
     lastLocalSaveAt: 0,
     openHistoryIds: {},
+    openGoalCmtIds: {},
+    openStCmtKeys: {},
     showAllLogs: false,
     stDrafts: {},
+    commentDrafts: {},
+    todayDate: todayStr(),
+    todayOwner: 'all',
     editingSubtask: null // { goalId, stId }
   };
 
@@ -936,15 +996,20 @@
       },
       goals: Array.isArray(d.goals) ? d.goals.map(g => ({
         ...g,
+        comments: Array.isArray(g.comments) ? g.comments : [],
         subtasks: Array.isArray(g.subtasks) ? g.subtasks.map(st => ({
           ...st,
-          completedDates: Array.isArray(st.completedDates) ? st.completedDates : []
+          completedDates: Array.isArray(st.completedDates) ? st.completedDates : [],
+          comments: Array.isArray(st.comments) ? st.comments : []
         })) : [],
         history: Array.isArray(g.history) ? g.history.slice(0, 30) : [],
         progress: Math.max(0, Math.min(100, Number(g.progress) || 0)),
         status: g.status === 'done' ? 'done' : 'active'
       })) : [],
-      events: Array.isArray(d.events) ? d.events : [],
+      events: Array.isArray(d.events) ? d.events.map(ev => ({
+        ...ev,
+        comments: Array.isArray(ev.comments) ? ev.comments : []
+      })) : [],
       logs: Array.isArray(d.logs) ? d.logs.slice(0, 40) : []
     };
   }
@@ -1001,7 +1066,7 @@
     const fc = document.getElementById('goalFormCard');
     if (fc && fc.style.display !== 'none') return true;
     if (ui.editingSubtask) return true;
-    const drafts = document.querySelectorAll('#goalsList input[id^="st_txt_"]');
+    const drafts = document.querySelectorAll('#goalsList input[id^="st_txt_"], #goalsList input[id^="cmt_in_"]');
     for (const inp of drafts) {
       if (inp.value && inp.value.trim().length > 0) return true;
     }
@@ -1017,6 +1082,16 @@
     if (evT && evT.value && evT.value.trim().length > 0) return true;
     const evDow = document.getElementById('evDowRow');
     if (evDow && evDow.classList.contains('open')) return true;
+    return false;
+  }
+
+  function isUserEditingToday() {
+    const ae = document.activeElement;
+    if (ae && ['INPUT', 'TEXTAREA', 'SELECT'].includes(ae.tagName) && ae.closest('#tab-today')) return true;
+    const drafts = document.querySelectorAll('#todayBigList input[id^="cmt_in_"]');
+    for (const inp of drafts) {
+      if (inp.value && inp.value.trim().length > 0) return true;
+    }
     return false;
   }
 
@@ -1062,6 +1137,7 @@
       renderHome();
       if (!silent || !isUserEditingGoals()) renderGoals();
       if (!silent || !isUserEditingCalendar()) renderCalendar();
+      if (!silent || !isUserEditingToday()) renderTodayPage();
     } catch (e) {
       setSyncPill('err', '연결 실패');
       if (!silent) toast('클라우드 연결에 실패했어요. URL과 배포 권한을 확인해 주세요.', true);
@@ -1127,7 +1203,7 @@
   // ===== Navigation & User =====
   window.switchTab = (tab) => {
     ui.tab = tab;
-    ['home', 'goals', 'calendar', 'settings'].forEach(t => {
+    ['home', 'today', 'goals', 'calendar', 'settings'].forEach(t => {
       document.getElementById('tab-' + t).classList.toggle('active', t === tab);
       document.getElementById('nav-' + t).classList.toggle('active', t === tab);
     });
@@ -1313,11 +1389,230 @@
 
   function renderSidebarMeta() {
     const activeGoals = state.goals.filter(g => g.status !== 'done').length;
+    const t = todayStr();
+    const todayCnt = getCalendarItems(t, t).filter(it => it.date === t).length;
+    document.getElementById('cntToday').textContent = todayCnt;
     document.getElementById('cntGoals').textContent = activeGoals;
     document.getElementById('cntEvents').textContent = getCalendarItems().length;
     document.getElementById('onlineUsersTxt').textContent = ui.onlineUsers.length ? ui.onlineUsers.join(', ') : activeUserName();
     document.getElementById('lastUpdatedTxt').textContent = state.meta.updatedAt || '-';
     document.getElementById('localBanner').style.display = cfg.apiUrl ? 'none' : 'block';
+  }
+
+  // ===== Comments Helpers (목표 · 하위 할 일 · 일정 · 오늘 할 일 공용) =====
+  window.saveCommentDraft = (key, val) => {
+    if (val && val.length) ui.commentDrafts[key] = val;
+    else delete ui.commentDrafts[key];
+  };
+  window.toggleGoalComments = (goalId) => {
+    ui.openGoalCmtIds[goalId] = !ui.openGoalCmtIds[goalId];
+    renderGoals();
+  };
+  window.toggleSubtaskComments = (key) => {
+    ui.openStCmtKeys[key] = !ui.openStCmtKeys[key];
+    renderGoals();
+  };
+
+  function renderCommentThread(key, comments, addExpr, delExprBuilder, inputId) {
+    const list = Array.isArray(comments) ? comments : [];
+    const draft = ui.commentDrafts[key] || '';
+    const rows = list.length
+      ? list.map(c => {
+          const isMine = !c.userKey || c.userKey === cfg.activeUser;
+          const uCls = c.userKey === 'A' ? 'a' : c.userKey === 'B' ? 'b' : 'gray';
+          return `<div class="cmt-row">
+            <div style="min-width:0; flex:1;">
+              <div>
+                <span class="badge ${uCls}">${esc(c.userName || ownerName(c.userKey))}</span>
+                <span style="font-size:10.5px; color:var(--muted); margin-left:4px;">${esc(String(c.ts || '').slice(5, 16))}</span>
+              </div>
+              <div class="cmt-text">${esc(c.text)}</div>
+            </div>
+            ${isMine ? `<button class="btn xs danger" onclick="${delExprBuilder(c.id)}" title="내 댓글 삭제">✕</button>` : ''}
+          </div>`;
+        }).join('')
+      : `<div style="font-size:11.5px; color:var(--muted); padding:2px 2px;">아직 댓글이 없어요. 확인 메시지나 피드백을 남겨보세요!</div>`;
+    return `<div class="cmt-box">
+      ${rows}
+      <div class="cmt-add">
+        <input id="${inputId}" type="text" value="${esc(draft)}" placeholder="확인·피드백 댓글 입력 (Enter)"
+          oninput="saveCommentDraft('${key}', this.value)"
+          onkeydown="if(event.key==='Enter' && !event.isComposing && event.keyCode!==229) ${addExpr}" />
+        <button class="btn sm primary" onclick="${addExpr}">등록</button>
+      </div>
+    </div>`;
+  }
+
+  window.addGoalComment = async (goalId, inputId, draftKey) => {
+    const g = state.goals.find(x => x.id === goalId);
+    if (!g) return;
+    const el = document.getElementById(inputId);
+    const text = (el?.value || '').trim();
+    if (!text) return;
+    if (!Array.isArray(g.comments)) g.comments = [];
+    g.comments.push({ id: uid('c'), userKey: cfg.activeUser, userName: activeUserName(), text, ts: nowStr() });
+    delete ui.commentDrafts[draftKey];
+    if (el) el.value = '';
+    pushGoalHistory(g, '댓글', [`${text.slice(0, 40)}`]);
+    await commit('댓글 등록', `${g.title} · ${text.slice(0, 30)}`);
+  };
+  window.deleteGoalComment = async (goalId, cmtId) => {
+    const g = state.goals.find(x => x.id === goalId);
+    if (!g || !Array.isArray(g.comments)) return;
+    const c = g.comments.find(x => x.id === cmtId);
+    if (!c) return;
+    if (c.userKey && c.userKey !== cfg.activeUser) { toast('본인 댓글만 삭제할 수 있어요.', true); return; }
+    g.comments = g.comments.filter(x => x.id !== cmtId);
+    await commit('댓글 삭제', g.title);
+  };
+
+  window.addSubtaskComment = async (goalId, stId, inputId, draftKey) => {
+    const g = state.goals.find(x => x.id === goalId);
+    if (!g) return;
+    const st = g.subtasks.find(x => x.id === stId);
+    if (!st) return;
+    const el = document.getElementById(inputId);
+    const text = (el?.value || '').trim();
+    if (!text) return;
+    if (!Array.isArray(st.comments)) st.comments = [];
+    st.comments.push({ id: uid('c'), userKey: cfg.activeUser, userName: activeUserName(), text, ts: nowStr() });
+    delete ui.commentDrafts[draftKey];
+    if (el) el.value = '';
+    pushGoalHistory(g, '하위 댓글', [`"${st.title}": ${text.slice(0, 30)}`]);
+    await commit('댓글 등록', `${st.title} · ${text.slice(0, 30)}`);
+  };
+  window.deleteSubtaskComment = async (goalId, stId, cmtId) => {
+    const g = state.goals.find(x => x.id === goalId);
+    if (!g) return;
+    const st = g.subtasks.find(x => x.id === stId);
+    if (!st || !Array.isArray(st.comments)) return;
+    const c = st.comments.find(x => x.id === cmtId);
+    if (!c) return;
+    if (c.userKey && c.userKey !== cfg.activeUser) { toast('본인 댓글만 삭제할 수 있어요.', true); return; }
+    st.comments = st.comments.filter(x => x.id !== cmtId);
+    await commit('댓글 삭제', st.title);
+  };
+
+  window.addEventComment = async (evId, inputId, draftKey) => {
+    const ev = state.events.find(x => x.id === evId);
+    if (!ev) return;
+    const el = document.getElementById(inputId);
+    const text = (el?.value || '').trim();
+    if (!text) return;
+    if (!Array.isArray(ev.comments)) ev.comments = [];
+    ev.comments.push({ id: uid('c'), userKey: cfg.activeUser, userName: activeUserName(), text, ts: nowStr() });
+    delete ui.commentDrafts[draftKey];
+    if (el) el.value = '';
+    await commit('일정 댓글', `${ev.title} · ${text.slice(0, 30)}`);
+  };
+  window.deleteEventComment = async (evId, cmtId) => {
+    const ev = state.events.find(x => x.id === evId);
+    if (!ev || !Array.isArray(ev.comments)) return;
+    const c = ev.comments.find(x => x.id === cmtId);
+    if (!c) return;
+    if (c.userKey && c.userKey !== cfg.activeUser) { toast('본인 댓글만 삭제할 수 있어요.', true); return; }
+    ev.comments = ev.comments.filter(x => x.id !== cmtId);
+    await commit('댓글 삭제', ev.title);
+  };
+
+  // ===== Render Dedicated Today Page (큰 화면 오늘 할 일 + 댓글 확인) =====
+  window.setTodayOwner = (o) => { ui.todayOwner = o; renderTodayPage(); };
+  window.shiftTodayDate = (delta) => { ui.todayDate = addDays(ui.todayDate, delta); renderTodayPage(); };
+  window.resetTodayDate = () => { ui.todayDate = todayStr(); renderTodayPage(); };
+
+  function renderTodayPage() {
+    const wrap = document.getElementById('todayBigList');
+    if (!wrap) return;
+    const ds = ui.todayDate || todayStr();
+    const [yy, mm, dd] = ds.split('-').map(Number);
+    const dow = DOW_KO[new Date(yy, mm - 1, dd).getDay()];
+    const isToday = ds === todayStr();
+    document.getElementById('todayPageTitle').textContent = `${isToday ? '오늘의 일정 & 할 일' : '하루 일정 & 할 일'} (${ds} ${dow}요일)`;
+
+    const filterOpts = [
+      { k: 'all', l: '전체' },
+      { k: 'both', l: '공동' },
+      { k: 'A', l: state.meta.nameA },
+      { k: 'B', l: state.meta.nameB }
+    ];
+    document.getElementById('todayOwnerFilters').innerHTML = filterOpts.map(o =>
+      `<button class="pill-btn ${ui.todayOwner === o.k ? 'active' : ''}" onclick="setTodayOwner('${o.k}')">${esc(o.l)}</button>`
+    ).join('');
+
+    let items = getCalendarItems(ds, ds).filter(it => it.date === ds);
+    if (ui.todayOwner !== 'all') items = items.filter(it => it.owner === ui.todayOwner);
+    const doneCnt = items.filter(it => it.done).length;
+    document.getElementById('todayProgressSummary').textContent = `${doneCnt} / ${items.length} 완료`;
+
+    if (!items.length) {
+      wrap.innerHTML = `<div class="empty-state" style="padding:36px 16px;">이 날짜에 예정된 할 일·일정이 없어요.</div>`;
+      return;
+    }
+
+    wrap.innerHTML = items.map(it => {
+      const oCls = it.owner === 'A' ? 'a' : it.owner === 'B' ? 'b' : 'both';
+      const allowEdit = canEdit(it);
+      let actionHtml = '';
+      let cmtHtml = '';
+      if (it.kind === 'subtask') {
+        const g = state.goals.find(x => x.id === it.goalId);
+        const st = g ? g.subtasks.find(x => x.id === it.subtaskId) : null;
+        actionHtml = allowEdit
+          ? `<button class="btn sm ${it.done ? '' : 'primary'}" onclick="toggleSubtask('${it.goalId}','${it.subtaskId}','${ds}')">${it.done ? '✓ 완료됨 (취소)' : '✓ 완료 체크'}</button>`
+          : `<span class="badge gray">🔒 읽기 전용</span>`;
+        if (g && st) {
+          const dk = `t_st_${st.id}`;
+          cmtHtml = renderCommentThread(
+            dk, st.comments,
+            `addSubtaskComment('${g.id}','${st.id}','cmt_in_${dk}','${dk}')`,
+            (cid) => `deleteSubtaskComment('${g.id}','${st.id}','${cid}')`,
+            `cmt_in_${dk}`
+          );
+        }
+      } else if (it.kind === 'event') {
+        const ev = state.events.find(x => x.id === it.eventId);
+        actionHtml = allowEdit
+          ? `<button class="btn sm ${it.done ? '' : 'primary'}" onclick="toggleEventDone('${it.eventId}')">${it.done ? '✓ 완료됨 (취소)' : '✓ 완료 체크'}</button>`
+          : `<span class="badge gray">🔒 읽기 전용</span>`;
+        if (ev) {
+          const dk = `t_ev_${ev.id}`;
+          cmtHtml = renderCommentThread(
+            dk, ev.comments,
+            `addEventComment('${ev.id}','cmt_in_${dk}','${dk}')`,
+            (cid) => `deleteEventComment('${ev.id}','${cid}')`,
+            `cmt_in_${dk}`
+          );
+        }
+      } else {
+        const g = state.goals.find(x => x.id === it.goalId);
+        actionHtml = allowEdit
+          ? `<button class="btn sm" onclick="switchTab('goals'); editGoal('${it.goalId}')">목표 보기</button>`
+          : `<span class="badge gray">🔒 읽기 전용</span>`;
+        if (g) {
+          const dk = `t_g_${g.id}`;
+          cmtHtml = renderCommentThread(
+            dk, g.comments,
+            `addGoalComment('${g.id}','cmt_in_${dk}','${dk}')`,
+            (cid) => `deleteGoalComment('${g.id}','${cid}')`,
+            `cmt_in_${dk}`
+          );
+        }
+      }
+
+      return `<div class="today-card ${it.done ? 'done' : ''}">
+        <div class="today-card-top">
+          <div style="min-width:0;">
+            <div class="today-card-title">${esc(it.label)}</div>
+            <div class="goal-meta" style="margin-top:4px;">
+              <span class="badge ${oCls}">${esc(ownerName(it.owner))}</span>
+              <span>${esc(it.sub)}</span>
+            </div>
+          </div>
+          <div style="flex-shrink:0;">${actionHtml}</div>
+        </div>
+        ${cmtHtml}
+      </div>`;
+    }).join('');
   }
 
   // ===== Render Home =====
@@ -1553,7 +1848,19 @@
         const stDoneDates = Array.isArray(st.completedDates) ? st.completedDates : [];
         const stChecked = isRepSt ? stDoneDates.includes(stToday) : Boolean(st.done);
         const stProgInfo = isRepSt ? getRepeatingSubtaskStats(g, st) : null;
+        const stCmtKey = `g_st_${st.id}`;
+        const stCmtCnt = Array.isArray(st.comments) ? st.comments.length : 0;
+        const stCmtOpen = Boolean(ui.openStCmtKeys[stCmtKey]);
+        const stCmtHtml = stCmtOpen
+          ? renderCommentThread(
+              stCmtKey, st.comments,
+              `addSubtaskComment('${g.id}','${st.id}','cmt_in_${stCmtKey}','${stCmtKey}')`,
+              (cid) => `deleteSubtaskComment('${g.id}','${st.id}','${cid}')`,
+              `cmt_in_${stCmtKey}`
+            )
+          : '';
         return `
+        <div>
         <div class="st-row ${stChecked ? 'done' : ''}">
           <input type="checkbox" ${stChecked ? 'checked' : ''} ${allowEdit ? '' : 'disabled'} onchange="toggleSubtask('${g.id}','${st.id}',${isRepSt ? `'${stToday}'` : `''`})" title="${isRepSt ? '오늘 완료 체크 (요일별 개별 반영)' : '완료 체크'}" />
           <span class="st-text">${esc(st.title)}</span>
@@ -1561,10 +1868,13 @@
           ${stProgInfo ? `<span class="badge gray" title="반복 기간 중 완료된 날짜">${stProgInfo.done}/${stProgInfo.total}일</span>` : ''}
           ${st.createdBy ? `<span style="font-size:10px; color:var(--muted);">${esc(ownerName(st.createdBy))}</span>` : ''}
           ${st.due ? `<span class="badge gray" style="cursor:pointer;" onclick="jumpToDate('${st.due}')">📅 ${st.due.slice(5)}</span>` : ''}
+          <button class="btn xs ${stCmtOpen ? 'hist-active' : ''}" onclick="toggleSubtaskComments('${stCmtKey}')" title="하위 할 일 댓글">💬${stCmtCnt ? ` ${stCmtCnt}` : ''}</button>
           ${allowEdit ? `<button class="btn xs" onclick="startSubtaskEdit('${g.id}','${st.id}')" title="할 일 수정">수정</button>` : ''}
           ${allowStDel
             ? `<button class="btn xs danger" onclick="deleteSubtask('${g.id}','${st.id}')" title="삭제">✕</button>`
             : `<span style="font-size:11px; color:var(--muted);" title="본인 항목만 삭제할 수 있어요">🔒</span>`}
+        </div>
+        ${stCmtHtml}
         </div>
       `;
       }).join('');
@@ -1594,6 +1904,18 @@
         </div>
       ` : '';
 
+      const gCmtKey = `g_${g.id}`;
+      const gCmtCnt = Array.isArray(g.comments) ? g.comments.length : 0;
+      const gCmtOpen = Boolean(ui.openGoalCmtIds[g.id]);
+      const gCmtHtml = gCmtOpen
+        ? renderCommentThread(
+            gCmtKey, g.comments,
+            `addGoalComment('${g.id}','cmt_in_${gCmtKey}','${gCmtKey}')`,
+            (cid) => `deleteGoalComment('${g.id}','${cid}')`,
+            `cmt_in_${gCmtKey}`
+          )
+        : '';
+
       return `
         <div class="goal-card ${g.status === 'done' ? 'done' : ''}">
           <div class="goal-top">
@@ -1609,6 +1931,7 @@
               </div>
             </div>
             <div class="pill-row">
+              <button class="btn xs ${gCmtOpen ? 'hist-active' : ''}" onclick="toggleGoalComments('${g.id}')" title="댓글 보기">💬 댓글${gCmtCnt ? ` (${gCmtCnt})` : ''}</button>
               <button class="btn xs ${histOpen ? 'hist-active' : ''}" onclick="toggleGoalHistory('${g.id}')" title="수정 이력 보기">🕒 이력${hist.length ? ` (${hist.length})` : ''}</button>
               ${allowEdit ? `<button class="btn xs" onclick="toggleGoalDone('${g.id}')">${g.status === 'done' ? '되돌리기' : '✓ 완료'}</button>` : ''}
               ${allowEdit ? `<button class="btn xs" onclick="editGoal('${g.id}')">수정</button>` : ''}
@@ -1650,6 +1973,7 @@
               </div>
             </div>` : ''}
           </div>
+          ${gCmtHtml}
           ${histHtml}
         </div>
       `;
@@ -2246,6 +2570,7 @@ function doPost(e){var lk=LockService.getScriptLock();lk.waitLock(15000);try{var
     renderHeader();
     renderSidebarMeta();
     renderHome();
+    renderTodayPage();
     renderGoals();
     renderCalendar();
   }
