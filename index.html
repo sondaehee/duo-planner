@@ -298,15 +298,28 @@
       border-radius: 7px; background: #fff; font-size: 12px;
     }
     .today-card {
-      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-      padding: 15px 16px; display: flex; flex-direction: column; gap: 8px;
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 9px 12px; display: flex; flex-direction: column; gap: 6px;
       transition: border-color .14s;
     }
     .today-card:hover { border-color: var(--border-strong); }
-    .today-card.done { background: #FAFAFB; opacity: 0.78; }
-    .today-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-    .today-card-title { font-size: 15.5px; font-weight: 700; letter-spacing: -0.01em; }
-    .today-card.done .today-card-title { text-decoration: line-through; color: var(--muted); }
+    .today-card.done { background: #FAFAFB; opacity: 0.72; }
+    .today-line {
+      display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; min-width: 0;
+    }
+    .today-line-title {
+      flex: 1; min-width: 0; font-size: 13.5px; font-weight: 600;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .today-card.done .today-line-title { text-decoration: line-through; color: var(--muted); }
+    .today-line-meta {
+      font-size: 11px; color: var(--muted); white-space: nowrap;
+      overflow: hidden; text-overflow: ellipsis; max-width: 180px;
+    }
+    @media (max-width: 680px) {
+      .today-line { flex-wrap: wrap; }
+      .today-line-meta { max-width: 100%; }
+    }
 
     /* Calendar Grid (inspired by ai-agnet) */
     .cal-layout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(260px, 0.9fr); gap: 12px; align-items: start; }
@@ -461,7 +474,7 @@
       <div class="side-meta" id="sideMeta">
         <div>접속자: <strong id="onlineUsersTxt">-</strong></div>
         <div style="margin-top:4px;">최근 업데이트:<br><strong id="lastUpdatedTxt">-</strong></div>
-        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v2.7</div>
+        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v2.8</div>
       </div>
     </aside>
 
@@ -673,6 +686,7 @@
                 <button class="btn sm" onclick="shiftMonth(1)">다음 ▶</button>
               </div>
               <div class="pill-row">
+                <button class="btn sm" id="btnCalToggleDaily" onclick="toggleCalDaily()">🔁 매일 습관 숨김 중</button>
                 <button class="btn sm" onclick="goToday()">오늘</button>
                 <span class="badge both">공동</span>
                 <span class="badge a" id="legendA">A</span>
@@ -950,6 +964,8 @@
     openHistoryIds: {},
     openGoalCmtIds: {},
     openStCmtKeys: {},
+    openTodayCmtKeys: {},
+    calShowDaily: false,
     showAllLogs: false,
     stDrafts: {},
     commentDrafts: {},
@@ -1312,6 +1328,7 @@
         for (const ds of dates) {
           items.push({
             date: ds, kind: 'repeat_goal', owner: g.owner, done: g.status === 'done',
+            isDaily: g.repeat === 'daily',
             label: `🔁 ${g.title}`, sub: `${ownerName(g.owner)} · 반복(${gRepLbl}) · ${g.progress}%`,
             goalId: g.id, createdBy: g.createdBy || ''
           });
@@ -1341,6 +1358,7 @@
           for (const ds of dates) {
             items.push({
               date: ds, kind: 'subtask', owner: g.owner, done: doneDates.includes(ds),
+              isDaily: st.repeat === 'daily',
               label: `🔁 ${st.title}`, sub: `${ownerName(g.owner)} · ${g.title} (${stRepLbl})`,
               goalId: g.id, subtaskId: st.id, createdBy: g.createdBy || ''
             });
@@ -1361,6 +1379,7 @@
         for (const ds of dates) {
           items.push({
             date: ds, kind: 'event', owner: ev.owner, done: Boolean(ev.done),
+            isDaily: ev.repeat === 'daily',
             label: `🔁 ${ev.time ? ev.time + ' ' : ''}${ev.title}`,
             sub: `${ownerName(ev.owner)} · 반복(${evRepLbl})${ev.createdBy ? ` · 작성:${ownerName(ev.createdBy)}` : ''}`,
             eventId: ev.id, createdBy: ev.createdBy || ''
@@ -1520,6 +1539,15 @@
   };
 
   // ===== Render Dedicated Today Page (큰 화면 오늘 할 일 + 댓글 확인) =====
+  window.toggleTodayComments = (key) => {
+    ui.openTodayCmtKeys[key] = !ui.openTodayCmtKeys[key];
+    renderTodayPage();
+  };
+  window.toggleCalDaily = () => {
+    ui.calShowDaily = !ui.calShowDaily;
+    renderCalendar();
+  };
+
   window.setTodayOwner = (o) => { ui.todayOwner = o; renderTodayPage(); };
   window.shiftTodayDate = (delta) => { ui.todayDate = addDays(ui.todayDate, delta); renderTodayPage(); };
   window.resetTodayDate = () => { ui.todayDate = todayStr(); renderTodayPage(); };
@@ -1556,63 +1584,84 @@
     wrap.innerHTML = items.map(it => {
       const oCls = it.owner === 'A' ? 'a' : it.owner === 'B' ? 'b' : 'both';
       const allowEdit = canEdit(it);
-      let actionHtml = '';
+      let checkHtml = '';
+      let metaTxt = it.sub;
+      let cmtKey = '';
+      let cmtCnt = 0;
       let cmtHtml = '';
       if (it.kind === 'subtask') {
         const g = state.goals.find(x => x.id === it.goalId);
         const st = g ? g.subtasks.find(x => x.id === it.subtaskId) : null;
-        actionHtml = allowEdit
-          ? `<button class="btn sm ${it.done ? '' : 'primary'}" onclick="toggleSubtask('${it.goalId}','${it.subtaskId}','${ds}')">${it.done ? '✓ 완료됨 (취소)' : '✓ 완료 체크'}</button>`
-          : `<span class="badge gray">🔒 읽기 전용</span>`;
+        checkHtml = allowEdit
+          ? `<input type="checkbox" ${it.done ? 'checked' : ''} style="width:16px; height:16px; accent-color:var(--primary); cursor:pointer; flex-shrink:0;" onchange="toggleSubtask('${it.goalId}','${it.subtaskId}','${ds}')" />`
+          : `<span style="font-size:12px; color:var(--muted); flex-shrink:0;" title="상대방 항목은 읽기 전용이에요">🔒</span>`;
         if (g && st) {
-          const dk = `t_st_${st.id}`;
-          cmtHtml = renderCommentThread(
-            dk, st.comments,
-            `addSubtaskComment('${g.id}','${st.id}','cmt_in_${dk}','${dk}')`,
-            (cid) => `deleteSubtaskComment('${g.id}','${st.id}','${cid}')`,
-            `cmt_in_${dk}`
-          );
+          if (repeatLabel(st.repeat, st.repeatDays)) {
+            const stInfo = getRepeatingSubtaskStats(g, st);
+            metaTxt = `${g.title} · ${stInfo.done}/${stInfo.total}일`;
+          } else {
+            metaTxt = g.title;
+          }
+          cmtKey = `t_st_${st.id}`;
+          cmtCnt = Array.isArray(st.comments) ? st.comments.length : 0;
+          if (ui.openTodayCmtKeys[cmtKey]) {
+            cmtHtml = renderCommentThread(
+              cmtKey, st.comments,
+              `addSubtaskComment('${g.id}','${st.id}','cmt_in_${cmtKey}','${cmtKey}')`,
+              (cid) => `deleteSubtaskComment('${g.id}','${st.id}','${cid}')`,
+              `cmt_in_${cmtKey}`
+            );
+          }
         }
       } else if (it.kind === 'event') {
         const ev = state.events.find(x => x.id === it.eventId);
-        actionHtml = allowEdit
-          ? `<button class="btn sm ${it.done ? '' : 'primary'}" onclick="toggleEventDone('${it.eventId}')">${it.done ? '✓ 완료됨 (취소)' : '✓ 완료 체크'}</button>`
-          : `<span class="badge gray">🔒 읽기 전용</span>`;
+        checkHtml = allowEdit
+          ? `<input type="checkbox" ${it.done ? 'checked' : ''} style="width:16px; height:16px; accent-color:var(--primary); cursor:pointer; flex-shrink:0;" onchange="toggleEventDone('${it.eventId}')" />`
+          : `<span style="font-size:12px; color:var(--muted); flex-shrink:0;" title="상대방 일정은 읽기 전용이에요">🔒</span>`;
         if (ev) {
-          const dk = `t_ev_${ev.id}`;
-          cmtHtml = renderCommentThread(
-            dk, ev.comments,
-            `addEventComment('${ev.id}','cmt_in_${dk}','${dk}')`,
-            (cid) => `deleteEventComment('${ev.id}','${cid}')`,
-            `cmt_in_${dk}`
-          );
+          metaTxt = ev.time ? `${ev.time} · 일정` : '일정';
+          cmtKey = `t_ev_${ev.id}`;
+          cmtCnt = Array.isArray(ev.comments) ? ev.comments.length : 0;
+          if (ui.openTodayCmtKeys[cmtKey]) {
+            cmtHtml = renderCommentThread(
+              cmtKey, ev.comments,
+              `addEventComment('${ev.id}','cmt_in_${cmtKey}','${cmtKey}')`,
+              (cid) => `deleteEventComment('${ev.id}','${cid}')`,
+              `cmt_in_${cmtKey}`
+            );
+          }
         }
       } else {
         const g = state.goals.find(x => x.id === it.goalId);
-        actionHtml = allowEdit
-          ? `<button class="btn sm" onclick="switchTab('goals'); editGoal('${it.goalId}')">목표 보기</button>`
-          : `<span class="badge gray">🔒 읽기 전용</span>`;
+        checkHtml = allowEdit
+          ? `<button class="btn xs" style="flex-shrink:0;" onclick="switchTab('goals'); editGoal('${it.goalId}')">열기</button>`
+          : `<span style="font-size:12px; color:var(--muted); flex-shrink:0;" title="상대방 목표는 읽기 전용이에요">🔒</span>`;
         if (g) {
-          const dk = `t_g_${g.id}`;
-          cmtHtml = renderCommentThread(
-            dk, g.comments,
-            `addGoalComment('${g.id}','cmt_in_${dk}','${dk}')`,
-            (cid) => `deleteGoalComment('${g.id}','${cid}')`,
-            `cmt_in_${dk}`
-          );
+          metaTxt = `${g.progress}% · 목표`;
+          cmtKey = `t_g_${g.id}`;
+          cmtCnt = Array.isArray(g.comments) ? g.comments.length : 0;
+          if (ui.openTodayCmtKeys[cmtKey]) {
+            cmtHtml = renderCommentThread(
+              cmtKey, g.comments,
+              `addGoalComment('${g.id}','cmt_in_${cmtKey}','${cmtKey}')`,
+              (cid) => `deleteGoalComment('${g.id}','${cid}')`,
+              `cmt_in_${cmtKey}`
+            );
+          }
         }
       }
+      const cmtOpen = cmtKey && ui.openTodayCmtKeys[cmtKey];
+      const cmtBtn = cmtKey
+        ? `<button class="btn xs ${cmtOpen ? 'hist-active' : ''}" style="flex-shrink:0;" onclick="toggleTodayComments('${cmtKey}')" title="댓글 보기/작성">💬${cmtCnt ? ` ${cmtCnt}` : ''}</button>`
+        : '';
 
       return `<div class="today-card ${it.done ? 'done' : ''}">
-        <div class="today-card-top">
-          <div style="min-width:0;">
-            <div class="today-card-title">${esc(it.label)}</div>
-            <div class="goal-meta" style="margin-top:4px;">
-              <span class="badge ${oCls}">${esc(ownerName(it.owner))}</span>
-              <span>${esc(it.sub)}</span>
-            </div>
-          </div>
-          <div style="flex-shrink:0;">${actionHtml}</div>
+        <div class="today-line">
+          ${checkHtml}
+          <span class="today-line-title" title="${esc(it.label)}">${esc(it.label)}</span>
+          <span class="today-line-meta" title="${esc(metaTxt)}">${esc(metaTxt)}</span>
+          <span class="badge ${oCls}" style="flex-shrink:0;">${esc(ownerName(it.owner))}</span>
+          ${cmtBtn}
         </div>
         ${cmtHtml}
       </div>`;
@@ -2355,7 +2404,13 @@
     const startDt = new Date(y, m, 1 - firstDay);
     const endDt = new Date(startDt.getFullYear(), startDt.getMonth(), startDt.getDate() + 41);
     const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const tDailyBtn = document.getElementById('btnCalToggleDaily');
+    if (tDailyBtn) {
+      tDailyBtn.textContent = ui.calShowDaily ? '🔁 매일 습관 표시 중' : '🔁 매일 습관 숨김 중';
+      tDailyBtn.className = ui.calShowDaily ? 'btn sm primary' : 'btn sm';
+    }
     let allItems = getCalendarItems(fmt(startDt), fmt(endDt));
+    if (!ui.calShowDaily) allItems = allItems.filter(it => !it.isDaily);
     if (ui.calOwner !== 'all') allItems = allItems.filter(it => it.owner === ui.calOwner);
     const byDate = {};
     for (const it of allItems) {
