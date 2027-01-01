@@ -481,7 +481,7 @@
       <div class="side-meta" id="sideMeta">
         <div>접속자: <strong id="onlineUsersTxt">-</strong></div>
         <div style="margin-top:4px;">최근 업데이트:<br><strong id="lastUpdatedTxt">-</strong></div>
-        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v3.2</div>
+        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v3.3</div>
       </div>
     </aside>
 
@@ -649,7 +649,7 @@
                 </div>
               </div>
               <div class="field form-col-2" id="gHabitsWrap">
-                <label>🔁 매일 체크할 습관 (선택 · 한 줄에 하나씩)</label>
+                <label id="gHabitsLabel">🔁 매일 체크할 습관 (선택 · 한 줄에 하나씩)</label>
                 <textarea id="gHabits" rows="3" placeholder="예:&#10;물 1L 마시기&#10;스트레칭 10분&#10;(등록 시 매일 반복 하위 할 일로 자동 생성돼요)"></textarea>
               </div>
               <div class="field form-col-2">
@@ -2142,6 +2142,7 @@
     setDowSelection('gDowRow', []);
     toggleDowPicker('gDowRow', 'none');
     document.getElementById('gHabitsWrap').style.display = 'block';
+    document.getElementById('gHabitsLabel').textContent = '🔁 매일 체크할 습관 (선택 · 한 줄에 하나씩)';
     document.getElementById('gHabits').value = '';
     document.getElementById('gNote').value = '';
     document.getElementById('goalFormCard').style.display = 'block';
@@ -2170,7 +2171,8 @@
     document.getElementById('gRepeat').value = g.repeat || 'none';
     setDowSelection('gDowRow', g.repeatDays || []);
     toggleDowPicker('gDowRow', g.repeat || 'none');
-    document.getElementById('gHabitsWrap').style.display = 'none';
+    document.getElementById('gHabitsWrap').style.display = 'block';
+    document.getElementById('gHabitsLabel').textContent = '🔁 매일 습관 추가 (한 줄에 하나씩 · 기존 목록에 추가됨)';
     document.getElementById('gHabits').value = '';
     document.getElementById('gNote').value = g.note || '';
     document.getElementById('goalFormCard').style.display = 'block';
@@ -2204,16 +2206,39 @@
       if (idx >= 0) {
         const oldG = state.goals[idx];
         const diffs = diffGoalFields(oldG, payload);
-        state.goals[idx] = { ...oldG, ...payload };
-        // 상위 목표 기간이 바뀌면 반복 하위 할 일 진척도도 새 기간에 맞춰 즉시 재계산
-        if ((oldG.start || '') !== (payload.start || '') || (oldG.due || '') !== (payload.due || '')) {
-          recalcProgressFromSubtasks(state.goals[idx]);
+        const habitLines = (document.getElementById('gHabits')?.value || '')
+          .split('\n')
+          .map(s => s.trim())
+          .filter(Boolean);
+        const addedHabits = habitLines.map(h => ({
+          id: uid('st'),
+          title: h,
+          due: '',
+          repeat: 'daily',
+          repeatDays: [],
+          done: false,
+          completedDates: [],
+          comments: [],
+          createdBy: cfg.activeUser
+        }));
+        const nextGoal = {
+          ...oldG,
+          ...payload,
+          subtasks: Array.isArray(oldG.subtasks) ? oldG.subtasks.concat(addedHabits) : addedHabits
+        };
+        if (addedHabits.length) {
+          diffs.push(`매일 습관 ${addedHabits.length}개 추가`);
         }
+        // 상위 목표 기간이 바뀌거나 습관이 추가되면 진척도 즉시 재계산
+        if ((oldG.start || '') !== (payload.start || '') || (oldG.due || '') !== (payload.due || '') || addedHabits.length) {
+          recalcProgressFromSubtasks(nextGoal);
+        }
+        state.goals[idx] = nextGoal;
         if (diffs.length) {
           pushGoalHistory(state.goals[idx], '수정', diffs);
           closeGoalForm();
           await commit('목표 수정', `${title} · ${diffs.join(', ')}`);
-          toast('목표 수정 및 이력이 저장되었어요.');
+          toast(addedHabits.length ? `목표 수정 및 매일 습관 ${addedHabits.length}개를 추가했어요.` : '목표 수정 및 이력이 저장되었어요.');
         } else {
           closeGoalForm();
           toast('변경된 내용이 없어요.');
