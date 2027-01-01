@@ -729,7 +729,7 @@
   const LS_DATA = 'duo_planner_data_v1';
   const LS_CFG  = 'duo_planner_cfg_v1';
   const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbxj0tM1aK-rV0K-l2KVdsmi3qO8a49yG4G734E0vZng7lVyc7ECKm9OagZ7FVy1X4LX/exec';
-  const POLL_MS = 15000;
+  const POLL_MS = 5000;
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const uid = (p) => p + '_' + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
@@ -835,6 +835,7 @@
     syncStatus: 'local', // local | ok | busy | err
     pollTimer: null,
     pushing: false,
+    pulling: false,
     lastLocalSaveAt: 0,
     openHistoryIds: {},
     showAllLogs: false
@@ -943,8 +944,9 @@
       setSyncPill('local', '로컬 저장 모드');
       return;
     }
-    if (ui.pushing) return;
-    if (silent && (Date.now() - ui.lastLocalSaveAt < 10000)) return;
+    if (ui.pushing || ui.pulling) return;
+    if (silent && (Date.now() - ui.lastLocalSaveAt < 4000)) return;
+    ui.pulling = true;
     if (!silent) setSyncPill('busy', '동기화 중...');
     try {
       const url = new URL(cfg.apiUrl);
@@ -972,6 +974,8 @@
     } catch (e) {
       setSyncPill('err', '연결 실패');
       if (!silent) toast('클라우드 연결에 실패했어요. URL과 배포 권한을 확인해 주세요.', true);
+    } finally {
+      ui.pulling = false;
     }
   }
 
@@ -1022,6 +1026,12 @@
       if (document.visibilityState === 'visible') pullCloud(true);
     }, POLL_MS);
   }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && cfg.apiUrl) pullCloud(true);
+  });
+  window.addEventListener('focus', () => {
+    if (cfg.apiUrl) pullCloud(true);
+  });
 
   // ===== Navigation & User =====
   window.switchTab = (tab) => {
