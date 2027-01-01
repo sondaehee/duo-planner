@@ -233,6 +233,10 @@
       padding: 2px 4px 2px 0; user-select: none; flex-shrink: 0;
     }
     .drag-handle:active { cursor: grabbing; color: var(--primary); }
+    .st-row.dragging { opacity: 0.45; outline: 1px dashed var(--primary); }
+    .st-row.drag-over { border-top: 2px solid var(--primary); }
+    .st-handle { cursor: grab; color: var(--muted); font-size: 12px; line-height: 1; user-select: none; flex-shrink: 0; }
+    .st-handle:active { cursor: grabbing; color: var(--primary); }
     .goal-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
     .goal-title { font-size: 14px; font-weight: 700; margin: 0; }
     .goal-card.done .goal-title { text-decoration: line-through; color: var(--muted); }
@@ -481,7 +485,7 @@
       <div class="side-meta" id="sideMeta">
         <div>접속자: <strong id="onlineUsersTxt">-</strong></div>
         <div style="margin-top:4px;">최근 업데이트:<br><strong id="lastUpdatedTxt">-</strong></div>
-        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v3.4</div>
+        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v3.5</div>
       </div>
     </aside>
 
@@ -979,6 +983,7 @@
     todayDate: todayStr(),
     todayOwner: 'all',
     dragGoalId: null,
+    dragSubtask: null, // { goalId, stId }
     editingSubtask: null // { goalId, stId }
   };
 
@@ -1885,7 +1890,15 @@
       const dBadge = dd !== null ? `<span class="badge ${dd < 0 ? 'danger' : dd <= 3 ? 'warn' : 'gray'}">${ddayLabel(g.due)}</span>` : '';
       const allowEdit = canEdit(g);
       const allowDel = canDelete(g);
-      const subHtml = (g.subtasks || []).map(st => {
+      const sortedSubs = (g.subtasks || []).slice().sort((a, b) => {
+        const aDaily = a.repeat === 'daily' ? 0 : 1;
+        const bDaily = b.repeat === 'daily' ? 0 : 1;
+        if (aDaily !== bDaily) return aDaily - bDaily;
+        const ao = typeof a.order === 'number' ? a.order : 999999;
+        const bo = typeof b.order === 'number' ? b.order : 999999;
+        return ao - bo;
+      });
+      const subHtml = sortedSubs.map(st => {
         const allowStDel = allowEdit && canDelete(st);
         const stRepLbl = repeatLabel(st.repeat, st.repeatDays);
         const isEditingSt = ui.editingSubtask && ui.editingSubtask.goalId === g.id && ui.editingSubtask.stId === st.id;
@@ -1934,7 +1947,8 @@
           : '';
         return `
         <div>
-        <div class="st-row ${stChecked ? 'done' : ''}">
+        <div class="st-row ${stChecked ? 'done' : ''}" ${allowEdit ? `draggable="true" ondragstart="onStDragStart(event,'${g.id}','${st.id}')" ondragover="onStDragOver(event,'${g.id}')" ondragleave="onStDragLeave(event)" ondrop="onStDrop(event,'${g.id}','${st.id}')" ondragend="onStDragEnd(event)"` : ''}>
+          ${allowEdit ? `<span class="st-handle" title="드래그해서 하위 할 일 순서 변경">⠿</span>` : ''}
           <input type="checkbox" ${stChecked ? 'checked' : ''} ${allowEdit ? '' : 'disabled'} onchange="toggleSubtask('${g.id}','${st.id}',${isRepSt ? `'${stToday}'` : `''`})" title="${isRepSt ? '오늘 완료 체크 (요일별 개별 반영)' : '완료 체크'}" />
           <span class="st-text">${esc(st.title)}</span>
           ${stRepLbl ? `<span class="badge a">🔁 ${esc(stRepLbl)}</span>` : ''}
@@ -2121,6 +2135,68 @@
 
     await commit('순서 변경', moved.title);
     toast('목표 순서를 변경했어요.');
+  };
+
+  // ===== Drag & Drop Subtask Reorder (매일 항목 상단 그룹 유지 + 그룹 내 자유 정렬) =====
+  window.onStDragStart = (e, goalId, stId) => {
+    const tag = (e.target && e.target.tagName) ? e.target.tagName : '';
+    if (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(tag)) {
+      e.preventDefault();
+      return;
+    }
+    e.stopPropagation();
+    ui.dragSubtask = { goalId, stId };
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', stId);
+    }
+    const row = e.currentTarget;
+    setTimeout(() => row && row.classList.add('dragging'), 0);
+  };
+  window.onStDragOver = (e, goalId) => {
+    if (!ui.dragSubtask || ui.dragSubtask.goalId !== goalId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    e.currentTarget.classList.add('drag-over');
+  };
+  window.onStDragLeave = (e) => {
+    e.currentTarget.classList.remove('drag-over');
+  };
+  window.onStDragEnd = (e) => {
+    e.stopPropagation();
+    ui.dragSubtask = null;
+    document.querySelectorAll('.st-row').forEach(el => el.classList.remove('dragging', 'drag-over'));
+  };
+  window.onStDrop = async (e, goalId, targetStId) => {
+    if (!ui.dragSubtask || ui.dragSubtask.goalId !== goalId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.classList.remove('drag-over');
+    const srcStId = ui.dragSubtask.stId;
+    ui.dragSubtask = null;
+    if (!srcStId || srcStId === targetStId) return;
+
+    const g = state.goals.find(x => x.id === goalId);
+    if (!g || !canEdit(g)) return;
+    const sorted = (g.subtasks || []).slice().sort((a, b) => {
+      const aDaily = a.repeat === 'daily' ? 0 : 1;
+      const bDaily = b.repeat === 'daily' ? 0 : 1;
+      if (aDaily !== bDaily) return aDaily - bDaily;
+      const ao = typeof a.order === 'number' ? a.order : 999999;
+      const bo = typeof b.order === 'number' ? b.order : 999999;
+      return ao - bo;
+    });
+    const fromIdx = sorted.findIndex(s => s.id === srcStId);
+    const toIdx = sorted.findIndex(s => s.id === targetStId);
+    if (fromIdx < 0 || toIdx < 0) return;
+
+    const [moved] = sorted.splice(fromIdx, 1);
+    sorted.splice(toIdx, 0, moved);
+    sorted.forEach((s, idx) => { s.order = idx; });
+    g.subtasks = sorted;
+    await commit('하위 순서 변경', `${g.title} > ${moved.title}`);
+    toast('하위 할 일 순서를 변경했어요.');
   };
 
   window.toggleGoalForm = () => {
