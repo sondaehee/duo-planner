@@ -474,7 +474,7 @@
       <div class="side-meta" id="sideMeta">
         <div>접속자: <strong id="onlineUsersTxt">-</strong></div>
         <div style="margin-top:4px;">최근 업데이트:<br><strong id="lastUpdatedTxt">-</strong></div>
-        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v3.0</div>
+        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v3.1</div>
       </div>
     </aside>
 
@@ -1364,10 +1364,11 @@
               goalId: g.id, subtaskId: st.id, createdBy: g.createdBy || ''
             });
           }
-        } else if (st.due) {
+        } else {
+          const fallbackDate = st.due || g.due || g.start || todayStr();
           items.push({
-            date: st.due, kind: 'subtask', owner: g.owner, done: Boolean(st.done),
-            label: `☑ ${st.title}`, sub: `${ownerName(g.owner)} · ${g.title}`,
+            date: fallbackDate, kind: 'subtask', owner: g.owner, done: Boolean(st.done),
+            label: `☑ ${st.title}`, sub: `${ownerName(g.owner)} · ${g.title}${st.due ? '' : ' (날짜 미지정)'}`,
             goalId: g.id, subtaskId: st.id, createdBy: g.createdBy || ''
           });
         }
