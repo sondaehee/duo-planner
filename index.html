@@ -485,7 +485,7 @@
       <div class="side-meta" id="sideMeta">
         <div>접속자: <strong id="onlineUsersTxt">-</strong></div>
         <div style="margin-top:4px;">최근 업데이트:<br><strong id="lastUpdatedTxt">-</strong></div>
-        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v3.7</div>
+        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v3.8</div>
       </div>
     </aside>
 
@@ -668,9 +668,17 @@
           </div>
 
           <!-- 필터 바 -->
-          <div class="card" style="padding:10px 12px; display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-            <div class="pill-row" id="goalOwnerFilters"></div>
-            <div class="pill-row" id="goalStatusFilters"></div>
+          <div class="card stack" style="padding:10px 12px; gap:8px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+              <div class="pill-row" id="goalOwnerFilters"></div>
+              <div class="pill-row" id="goalStatusFilters"></div>
+            </div>
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; border-top:1px dashed var(--border); padding-top:8px;">
+              <div class="pill-row" id="goalCatFilters"></div>
+              <input id="goalSearchInput" type="search" placeholder="🔍 목표·메모·하위 할 일 검색..."
+                style="padding:5px 10px; border:1px solid var(--border-strong); border-radius:7px; font-size:12px; min-width:190px; background:#fff;"
+                oninput="setGoalSearch(this.value)" />
+            </div>
           </div>
 
           <!-- 목표 리스트 -->
@@ -961,6 +969,8 @@
     tab: 'home',
     goalOwner: 'all',
     goalStatus: 'active',
+    goalCat: 'all',
+    goalSearch: '',
     calOwner: 'all',
     calYear: new Date().getFullYear(),
     calMonth: new Date().getMonth(),
@@ -1051,12 +1061,12 @@
   function saveDataLocal() { localStorage.setItem(LS_DATA, JSON.stringify(state)); }
 
   const CAT_COLORS = {
-    '건강·운동': { bg: '#ECFDF3', fg: '#067647', bar: '#12B76A' },
-    '자기계발': { bg: '#EEF0FC', fg: '#4F5BD5', bar: '#4F5BD5' },
-    '재테크':   { bg: '#FFFAEB', fg: '#B54708', bar: '#F79009' },
-    '여행·취미': { bg: '#FDF2FA', fg: '#C11574', bar: '#EE46BC' },
-    '생활·루틴': { bg: '#ECFDFF', fg: '#0E7090', bar: '#06AED4' },
-    '기타':     { bg: '#F2F4F7', fg: '#475467', bar: '#98A2B3' }
+    '건강·운동': { bg: '#DCFCE7', fg: '#067647', bar: '#12B76A', cardBg: '#F4FDF7', border: '#A6F4C5', dot: '🟢' },
+    '자기계발': { bg: '#E0E7FF', fg: '#3730A3', bar: '#4F5BD5', cardBg: '#F5F7FF', border: '#C7D2FE', dot: '🔵' },
+    '재테크':   { bg: '#FEF3C7', fg: '#B54708', bar: '#F79009', cardBg: '#FFFCF2', border: '#FDE68A', dot: '🟡' },
+    '여행·취미': { bg: '#FCE7F3', fg: '#9D174D', bar: '#EC4899', cardBg: '#FFF5FA', border: '#FBCFE8', dot: '🩷' },
+    '생활·루틴': { bg: '#CFFAFE', fg: '#0E7490', bar: '#06AED4', cardBg: '#F2FCFE', border: '#A5F3FC', dot: '🩵' },
+    '기타':     { bg: '#F2F4F7', fg: '#475467', bar: '#98A2B3', cardBg: '#FAFAFB', border: '#E4E7EC', dot: '⚪' }
   };
   function catStyle(cat) {
     return CAT_COLORS[cat] || CAT_COLORS['기타'];
@@ -1881,12 +1891,37 @@
       `<button class="pill-btn ${ui.goalStatus === o.k ? 'active' : ''}" onclick="uiSetGoalStatus('${o.k}')">${esc(o.l)}</button>`
     ).join('');
 
+    const catKeys = ['건강·운동', '자기계발', '재테크', '여행·취미', '생활·루틴', '기타'];
+    const catFiltersEl = document.getElementById('goalCatFilters');
+    if (catFiltersEl) {
+      catFiltersEl.innerHTML = `<button class="pill-btn ${ui.goalCat === 'all' ? 'active' : ''}" onclick="setGoalCat('all')">전체 카테고리</button>` +
+        catKeys.map(ck => {
+          const c = catStyle(ck);
+          const isAct = ui.goalCat === ck;
+          return `<button class="pill-btn ${isAct ? 'active' : ''}" style="${isAct ? `background:${c.bar}; border-color:${c.bar}; color:#fff;` : `background:${c.cardBg}; border-color:${c.border}; color:${c.fg};`}" onclick="setGoalCat('${ck}')">${c.dot} ${ck}</button>`;
+        }).join('');
+    }
+    const srchEl = document.getElementById('goalSearchInput');
+    if (srchEl && srchEl.value !== ui.goalSearch && document.activeElement !== srchEl) {
+      srchEl.value = ui.goalSearch;
+    }
+
     // Form owner options refresh (현재 사용자 → 공동 → 상대방)
     syncOwnerSelect(document.getElementById('gOwner'), true, ui.editingGoalId ? undefined : document.getElementById('gOwner').value);
 
     let list = state.goals.slice();
     if (ui.goalOwner !== 'all') list = list.filter(g => g.owner === ui.goalOwner);
     if (ui.goalStatus !== 'all') list = list.filter(g => g.status === ui.goalStatus);
+    if (ui.goalCat !== 'all') list = list.filter(g => (g.cat || '기타') === ui.goalCat);
+    const q = (ui.goalSearch || '').trim().toLowerCase();
+    if (q) {
+      list = list.filter(g => {
+        if ((g.title || '').toLowerCase().includes(q)) return true;
+        if ((g.note || '').toLowerCase().includes(q)) return true;
+        if ((g.cat || '').toLowerCase().includes(q)) return true;
+        return (g.subtasks || []).some(st => (st.title || '').toLowerCase().includes(q));
+      });
+    }
     list.sort((a, b) => {
       const ao = typeof a.order === 'number' ? a.order : 999999;
       const bo = typeof b.order === 'number' ? b.order : 999999;
@@ -2031,7 +2066,7 @@
       const cs = catStyle(g.cat);
       return `
         <div class="goal-card ${g.status === 'done' ? 'done' : ''}" draggable="true"
-          style="border-left: 4px solid ${cs.bar};"
+          style="background:${cs.cardBg}; border-color:${cs.border}; border-left: 4px solid ${cs.bar};"
           data-gid="${g.id}"
           ondragstart="onGoalDragStart(event, '${g.id}')"
           ondragover="onGoalDragOver(event)"
@@ -2105,6 +2140,8 @@
 
   window.setGoalOwner = (o) => { ui.goalOwner = o; renderGoals(); };
   window.uiSetGoalStatus = (s) => { ui.goalStatus = s; renderGoals(); };
+  window.setGoalCat = (c) => { ui.goalCat = c; renderGoals(); };
+  window.setGoalSearch = (v) => { ui.goalSearch = v; renderGoals(); };
 
   // ===== Drag & Drop Goal Reorder =====
   window.onGoalDragStart = (e, id) => {
