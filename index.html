@@ -485,7 +485,7 @@
       <div class="side-meta" id="sideMeta">
         <div>접속자: <strong id="onlineUsersTxt">-</strong></div>
         <div style="margin-top:4px;">최근 업데이트:<br><strong id="lastUpdatedTxt">-</strong></div>
-        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v3.6</div>
+        <div style="margin-top:4px; font-size:10px; opacity:0.65;">듀오 플래너 v3.7</div>
       </div>
     </aside>
 
@@ -606,12 +606,12 @@
               <div class="field">
                 <label>카테고리</label>
                 <select id="gCat">
-                  <option value="건강·운동">건강·운동</option>
-                  <option value="자기계발">자기계발</option>
-                  <option value="재테크">재테크</option>
-                  <option value="여행·취미">여행·취미</option>
-                  <option value="생활·루틴">생활·루틴</option>
-                  <option value="기타">기타</option>
+                  <option value="건강·운동">🟢 건강·운동</option>
+                  <option value="자기계발">🔵 자기계발</option>
+                  <option value="재테크">🟡 재테크</option>
+                  <option value="여행·취미">🩷 여행·취미</option>
+                  <option value="생활·루틴">🩵 생활·루틴</option>
+                  <option value="기타">⚪ 기타</option>
                 </select>
               </div>
               <div class="field">
@@ -1049,6 +1049,18 @@
 
   function saveCfgLocal() { localStorage.setItem(LS_CFG, JSON.stringify(cfg)); }
   function saveDataLocal() { localStorage.setItem(LS_DATA, JSON.stringify(state)); }
+
+  const CAT_COLORS = {
+    '건강·운동': { bg: '#ECFDF3', fg: '#067647', bar: '#12B76A' },
+    '자기계발': { bg: '#EEF0FC', fg: '#4F5BD5', bar: '#4F5BD5' },
+    '재테크':   { bg: '#FFFAEB', fg: '#B54708', bar: '#F79009' },
+    '여행·취미': { bg: '#FDF2FA', fg: '#C11574', bar: '#EE46BC' },
+    '생활·루틴': { bg: '#ECFDFF', fg: '#0E7090', bar: '#06AED4' },
+    '기타':     { bg: '#F2F4F7', fg: '#475467', bar: '#98A2B3' }
+  };
+  function catStyle(cat) {
+    return CAT_COLORS[cat] || CAT_COLORS['기타'];
+  }
 
   function ownerName(owner) {
     if (owner === 'A') return state.meta.nameA;
@@ -1749,10 +1761,14 @@
       ? upcoming.map(g => {
           const dd = diffDays(g.due);
           const dCls = dd < 0 ? 'danger' : dd <= 3 ? 'warn' : 'gray';
+          const cs = catStyle(g.cat);
           return `<div class="list-row" style="cursor:pointer;" onclick="jumpToDate('${g.due}')">
-            <div style="min-width:0;">
-              <div style="font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(g.title)}</div>
-              <div style="font-size:11px; color:var(--muted);">${esc(ownerName(g.owner))} · ${g.due} · ${g.progress}%</div>
+            <div style="min-width:0; display:flex; align-items:center; gap:8px;">
+              <span style="width:8px; height:8px; border-radius:50%; background:${cs.bar}; flex-shrink:0;"></span>
+              <div style="min-width:0;">
+                <div style="font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(g.title)}</div>
+                <div style="font-size:11px; color:var(--muted);">${esc(ownerName(g.owner))} · ${esc(g.cat || '기타')} · ${g.due} · ${g.progress}%</div>
+              </div>
             </div>
             <span class="badge ${dCls}">${ddayLabel(g.due)}</span>
           </div>`;
@@ -2012,8 +2028,10 @@
           )
         : '';
 
+      const cs = catStyle(g.cat);
       return `
         <div class="goal-card ${g.status === 'done' ? 'done' : ''}" draggable="true"
+          style="border-left: 4px solid ${cs.bar};"
           data-gid="${g.id}"
           ondragstart="onGoalDragStart(event, '${g.id}')"
           ondragover="onGoalDragOver(event)"
@@ -2027,7 +2045,7 @@
                 <h3 class="goal-title">${esc(g.title)}</h3>
                 <div class="goal-meta" style="margin-top:4px;">
                   <span class="badge ${oCls}">${esc(ownerName(g.owner))}</span>
-                  <span class="badge gray">${esc(g.cat || '기타')}</span>
+                  <span class="badge" style="background:${cs.bg}; color:${cs.fg};">${esc(g.cat || '기타')}</span>
                   ${repeatLabel(g.repeat, g.repeatDays) ? `<span class="badge a">🔁 ${esc(repeatLabel(g.repeat, g.repeatDays))}</span>` : ''}
                   ${g.createdBy ? `<span>작성: ${esc(ownerName(g.createdBy))}</span>` : ''}
                   ${g.start || g.due ? `<span>${g.start || '?'} ~ ${g.due || '?'}</span>` : ''}
